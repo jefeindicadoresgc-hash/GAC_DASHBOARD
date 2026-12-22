@@ -1,38 +1,39 @@
 <!DOCTYPE html>
 <html lang="es">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DMS Service - Acceso Corporativo</title>
-    <!-- Cargamos el motor visual base -->
-    <link rel="stylesheet" href="css/global.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>DMS Service — GAC Motor &amp; GWM Coatzacoalcos</title>
+    <link rel="stylesheet" href="css/dms.css">
 </head>
+<body class="portal-fondo">
+    <main class="portal-caja">
+        <div class="portal-marcas">
+            <span class="dms-marca marca-gac">GAC MOTOR</span>
+            <span class="dms-marca marca-gwm">GWM</span>
+        </div>
+        <h1 class="portal-logo">DMS Postventa</h1>
+        <p class="portal-sub">Coatzacoalcos, Ver. · Acceso rápido (PC y Teléfono)</p>
 
-<body>
-    <div class="login-container">
-        <!-- Tarjeta con efecto cristal -->
-        <div class="glass-card login-box">
-            <h1>DMS <span>Corporate</span></h1>
-            <p>GAC Motor & Great Wall Motors</p>
+        <div style="display:flex; flex-direction:column; gap:12px;">
+            <input type="password" id="loginCode" class="portal-input" placeholder="CLAVE" autocomplete="off" autofocus>
+            <button type="button" id="btnLogin" class="btn-oscuro" style="height:44px; font-size:0.88rem;">Ingresar al Sistema</button>
+        </div>
 
-            <div style="margin-top: 20px;">
-                <input type="password" id="loginCode" placeholder="Ingresa tu código de acceso..." autocomplete="off"
-                    style="text-align: center; font-size: 18px; letter-spacing: 2px;">
-                <button id="btnLogin" class="btn-primary">Ingresar al Sistema</button>
+        <p id="errorMsg" class="portal-error">⚠️ Clave no reconocida. Verifica tu acceso.</p>
 
-                <!-- Mensaje de error oculto por defecto -->
-                <p id="errorMsg" class="error-text">⚠️ Código de acceso no válido.</p>
-            </div>
-
-            <div style="margin-top: 30px; font-size: 11px; color: #94a3b8;">
-                V. 2.0 | Coatzacoalcos, Ver.
+        <div class="portal-ayuda">
+            Flujo Postventa Integrado · Lunes a Sábado
+            <div class="portal-chips">
+                <span class="portal-chip">Citas BDC</span>
+                <span class="portal-chip">Recepción &amp; Órdenes</span>
+                <span class="portal-chip">Refacciones</span>
+                <span class="portal-chip">Área Técnica</span>
+                <span class="portal-chip">Main Gerencial</span>
             </div>
         </div>
-    </div>
+    </main>
 
-    <!-- Cargamos el controlador de accesos -->
-    <script src="js/login.js"></script>
+    <script type="module" src="js/modules/login.js"></script>
 </body>
-
 </html>

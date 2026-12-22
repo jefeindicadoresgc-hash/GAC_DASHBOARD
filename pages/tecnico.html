@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Área Técnica · Inicio y Fin — DMS GAC &amp; GWM</title>
+    <link rel="stylesheet" href="../css/dms.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+</head>
+<body>
+    <aside class="dock-flotante-izq escondido" id="dockMenu" aria-label="Menú Taller">
+        <div class="dock-columna">
+            <button type="button" class="dock-btn activa" data-tec-tab="activas" data-tip="Bahía / Activas">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            </button>
+            <button type="button" class="dock-btn" data-tec-tab="hoy" data-tip="Terminadas Hoy">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><polyline points="20 6 9 17 4 12"/></svg>
+            </button>
+            <button type="button" class="dock-btn" onclick="localStorage.clear(); location.href='../index.html'" data-tip="Cerrar Sesión">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            </button>
+        </div>
+        <button type="button" class="dock-toggle-btn" id="btnToggleDock" title="Mostrar / Ocultar menú">‹</button>
+    </aside>
+
+    <!-- Barra inferior táctil en teléfono -->
+    <nav class="mobile-bottom-nav" aria-label="Navegación móvil Técnico">
+        <button type="button" class="mob-nav-btn activa" data-tec-tab="activas"><span class="mob-ico">🔧</span><span>Bahía</span></button>
+        <button type="button" class="mob-nav-btn" data-tec-tab="hoy"><span class="mob-ico">✅</span><span>Hoy (<span id="cntTecHoyMob">0</span>)</span></button>
+        <button type="button" class="mob-nav-btn" onclick="localStorage.clear(); location.href='../index.html'"><span class="mob-ico">🚪</span><span>Salir</span></button>
+    </nav>
+
+    <main class="area-trabajo dock-oculto" id="areaTrabajo">
+        <header class="dms-topbar">
+            <div>
+                <h1 class="dms-titulo">Área Técnica · Inicio y Fin</h1>
+                <div class="dms-subtitulo" id="subTecnicoTop">Tiempo real · Táctil para teléfono o tablet</div>
+            </div>
+            <div class="dms-controles">
+                <select id="selectTecnicoActivo" class="dms-select dms-select-inline" aria-label="Seleccionar Técnico"></select>
+                <div class="marca-switch" id="tecMarcaSwitch">
+                    <button type="button" data-marca="GLOBAL" class="activo-global">Global</button>
+                    <button type="button" data-marca="GAC">GAC</button>
+                    <button type="button" data-marca="GWM">GWM</button>
+                </div>
+                <button type="button" class="btn-pildora btn-sm" onclick="localStorage.clear(); location.href='../index.html'">Salir</button>
+            </div>
+        </header>
+
+        <div class="dms-subtabs-row">
+            <div class="dms-subtabs-bar">
+                <button type="button" class="dms-subtab-btn activa" data-tec-tab="activas">🔧 En Bahía / Espera</button>
+                <button type="button" class="dms-subtab-btn" data-tec-tab="hoy">✅ Terminadas Hoy (<span id="cntTecHoy">0</span>)</button>
+            </div>
+            <div class="dms-kpi-strip">
+                <div class="dms-kpi-pill">
+                    <span class="kp-lbl">En Trabajo</span>
+                    <strong class="kp-val" id="kpiTecTrabajando" style="color:var(--color-alerta);">0</strong>
+                    <span class="kp-sub">Activas</span>
+                </div>
+                <div class="dms-kpi-pill">
+                    <span class="kp-lbl">Por Iniciar</span>
+                    <strong class="kp-val" id="kpiTecEspera" style="color:var(--color-info);">0</strong>
+                    <span class="kp-sub">En piso</span>
+                </div>
+                <div class="dms-kpi-pill">
+                    <span class="kp-lbl">Pausadas</span>
+                    <strong class="kp-val" id="kpiTecPausa" style="color:var(--color-error);">0</strong>
+                    <span class="kp-sub">Espera</span>
+                </div>
+                <div class="dms-kpi-pill">
+                    <span class="kp-lbl">Term. Hoy</span>
+                    <strong class="kp-val" id="kpiTecTermHoy" style="color:var(--color-ok);">0</strong>
+                    <span class="kp-sub" id="kpiTecHorasHoy">0 min</span>
+                </div>
+            </div>
+        </div>
+
+        <section id="secTecActivas">
+            <div class="tech-grid" id="gridTecnico">
+                <p style="color:var(--texto-secundario);">Sincronizando unidades en bahía...</p>
+            </div>
+        </section>
+
+        <section id="secTecHoy" class="oculto">
+            <div class="tarjeta-panel" style="padding:10px 12px;">
+                <div class="tabla-scroll">
+                    <table class="dms-table mobile-cards">
+                        <thead>
+                            <tr>
+                                <th>No. Orden</th>
+                                <th style="text-align:left;">Vehículo / Placas</th>
+                                <th style="text-align:left;">Servicio</th>
+                                <th>Técnico</th>
+                                <th>Inicio → Fin</th>
+                                <th>Tiempo Efec.</th>
+                                <th>Pausas</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyTecHoy">
+                            <tr><td colspan="7" style="padding:16px; color:var(--texto-secundario);">Aún no hay órdenes terminadas hoy.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL 1: VALIDAR VIN E INICIAR -->
+    <div id="modalValidarUnidad" class="fondo-modal">
+        <div class="caja-modal" style="max-width:480px;">
+            <div class="modal-head">
+                <div>
+                    <h3 id="valTitulo">Validar e Iniciar Trabajo</h3>
+                    <div style="font-size:0.75rem; color:var(--texto-secundario);">Confirma el VIN e inicia el cronómetro</div>
+                </div>
+                <button type="button" class="btn-pildora btn-sm" id="btnCerrarValidacionX">✕</button>
+            </div>
+            <input type="hidden" id="valIdCita">
+
+            <div class="modal-meta-grid">
+                <div class="meta-chip"><span>Vehículo</span><strong id="valVehiculo">—</strong></div>
+                <div class="meta-chip"><span>Placas / Orden</span><strong id="valPlacas">—</strong></div>
+            </div>
+
+            <div style="background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; padding:10px 12px; margin-bottom:12px;">
+                <div style="font-size:0.67rem; font-weight:800; color:#c2410c; text-transform:uppercase;">Instrucciones del Servicio</div>
+                <div id="valServicio" style="font-weight:700; font-size:0.84rem; margin-top:3px;">—</div>
+                <div id="valNotasAsesor" style="font-size:0.77rem; color:#9a3412; margin-top:5px;"></div>
+            </div>
+
+            <div id="boxVinValidacion" style="background:var(--fondo-pagina); border:2px dashed var(--borde-suave); border-radius:12px; padding:12px; text-align:center; margin-bottom:14px;">
+                <div style="font-size:0.76rem; font-weight:700; margin-bottom:8px;">
+                    Confirma los <span style="color:var(--color-error);">últimos 4 dígitos del VIN</span>:
+                </div>
+                <input type="text" id="valInputVin" maxlength="4" class="portal-input" style="width:165px; margin:0 auto; height:44px;" autocomplete="off">
+                <div id="valErrorVin" style="color:var(--color-error); font-size:0.73rem; font-weight:700; margin-top:5px; display:none;">Últimos 4 dígitos del VIN incorrectos</div>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" class="btn-pildora" id="btnCancelarValidacion">Cancelar</button>
+                <button type="button" class="btn-ok" id="btnConfirmarInicio" disabled style="opacity:0.5; flex:1;">▶ Iniciar Trabajo</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: CIERRE CONDICIONAL DE ORDEN TÉCNICA -->
+    <div id="modalChecklist" class="fondo-modal">
+        <div class="caja-modal" style="max-width:680px;">
+            <div class="modal-head">
+                <div>
+                    <h3>Cierre de Orden Técnica (Fin)</h3>
+                    <div id="txtAutoInspeccion" style="font-size:0.75rem; color:var(--texto-secundario);">—</div>
+                </div>
+                <button type="button" class="btn-pildora btn-sm" id="btnCerrarChecklistX">✕</button>
+            </div>
+
+            <div id="contenedorChecklist" style="display:flex; flex-direction:column; gap:12px; margin-bottom:14px;"></div>
+
+            <div style="display:flex; justify-content:flex-end; gap:8px; border-top:1px solid var(--borde-suave); padding-top:12px;">
+                <button type="button" class="btn-pildora" id="btnCancelChecklist">Cancelar</button>
+                <button type="button" class="btn-ok" id="btnGuardarInspeccion" style="flex:1;">💾 Guardar y Terminar Orden</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="../js/modules/tecnico.js"></script>
+</body>
+</html>

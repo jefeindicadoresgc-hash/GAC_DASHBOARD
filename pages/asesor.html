@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Recepción, Órdenes y Refacciones — DMS GAC &amp; GWM</title>
+    <link rel="stylesheet" href="../css/dms.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://npmcdn.com/flatpickr/dist/l10n/es.js"></script>
+</head>
+<body>
+    <aside class="dock-flotante-izq escondido" id="dockMenu" aria-label="Menú Asesor">
+        <div class="dock-columna">
+            <button type="button" class="dock-btn activa" data-tab="recepcion" data-tip="Recepción y Citas">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            </button>
+            <button type="button" class="dock-btn" data-tab="ordenes" data-tip="Control de Órdenes">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span class="dock-badge oculto" id="badgeOrdenesDock">0</span>
+            </button>
+            <button type="button" class="dock-btn" data-tab="presupuestos" data-tip="Refacciones y Presupuestos">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                <span class="dock-badge oculto" id="badgePresDock">0</span>
+            </button>
+            <button type="button" class="dock-btn" data-tab="vp" data-tip="Ventas Perdidas">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>
+            </button>
+            <button type="button" class="dock-btn" onclick="localStorage.clear(); location.href='../index.html'" data-tip="Cerrar Sesión">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            </button>
+        </div>
+        <button type="button" class="dock-toggle-btn" id="btnToggleDock" title="Mostrar / Ocultar menú">‹</button>
+    </aside>
+
+    <!-- Barra inferior táctil en teléfono -->
+    <nav class="mobile-bottom-nav" aria-label="Navegación móvil Asesor">
+        <button type="button" class="mob-nav-btn activa" data-tab="recepcion"><span class="mob-ico">🚗</span><span>Recepción</span></button>
+        <button type="button" class="mob-nav-btn" data-tab="ordenes"><span class="mob-ico">📋</span><span>Órdenes</span><span class="dock-badge oculto" id="badgeOrdenesMob" style="top:2px; right:16%;">0</span></button>
+        <button type="button" class="mob-nav-btn" data-tab="presupuestos"><span class="mob-ico">🔧</span><span>Refacc.</span><span class="dock-badge oculto" id="badgePresMob" style="top:2px; right:16%;">0</span></button>
+        <button type="button" class="mob-nav-btn" data-tab="vp"><span class="mob-ico">📉</span><span>VP</span></button>
+    </nav>
+
+    <main class="area-trabajo dock-oculto" id="areaTrabajo">
+        <header class="dms-topbar">
+            <div>
+                <h1 class="dms-titulo">Recepción y Control de Órdenes</h1>
+                <div class="dms-subtitulo" id="subAsesorTop">Sincronización en vivo</div>
+            </div>
+            <div class="dms-controles">
+                <div class="marca-switch" id="asesorMarcaSwitch">
+                    <button type="button" data-marca="GLOBAL" class="activo-global">Global</button>
+                    <button type="button" data-marca="GAC">GAC</button>
+                    <button type="button" data-marca="GWM">GWM</button>
+                </div>
+                <button type="button" class="btn-oscuro btn-sm" id="btnAbrirSinCita">+ Sin Cita / Gar.</button>
+                <button type="button" class="btn-pildora btn-sm" onclick="localStorage.clear(); location.href='../index.html'">Salir</button>
+            </div>
+        </header>
+
+        <div class="dms-subtabs-row">
+            <nav class="dms-subtabs-bar">
+                <button type="button" class="dms-subtab-btn activa" data-tab="recepcion">🚗 Recepción</button>
+                <button type="button" class="dms-subtab-btn" data-tab="ordenes">
+                    <span>📋 Control de Órdenes</span>
+                    <span class="subtab-badge oculto" id="badgeOrdenesTab">0</span>
+                </button>
+                <button type="button" class="dms-subtab-btn" data-tab="presupuestos">
+                    <span>🔧 Refacciones &amp; Presupuestos</span>
+                    <span class="subtab-badge oculto" id="badgePresTab">0</span>
+                </button>
+                <button type="button" class="dms-subtab-btn" data-tab="vp">📉 Ventas Perdidas</button>
+            </nav>
+
+            <div class="dms-kpi-strip">
+                <div class="dms-kpi-pill">
+                    <span class="kp-lbl">Citas Día</span>
+                    <strong class="kp-val" id="kpi-citas">0</strong>
+                    <span class="kp-sub" id="kpi-asist-sub">Rec: 0</span>
+                </div>
+                <div class="dms-kpi-pill">
+                    <span class="kp-lbl">En Taller</span>
+                    <strong class="kp-val" id="kpi-taller" style="color:var(--color-info);">0</strong>
+                    <span class="kp-sub" id="kpi-terminadas-sub">Term: 0</span>
+                </div>
+                <div class="dms-kpi-pill">
+                    <span class="kp-lbl">Esp. Ref.</span>
+                    <strong class="kp-val" id="kpi-espref" style="color:var(--color-alerta);">0</strong>
+                    <span class="kp-sub" id="kpi-piezal-sub">Llegó: 0</span>
+                </div>
+                <div class="dms-kpi-pill">
+                    <span class="kp-lbl">Sleeping</span>
+                    <strong class="kp-val" id="kpi-sleeping" style="color:var(--color-error);">0</strong>
+                    <span class="kp-sub">≥ 1 día</span>
+                </div>
+                <div class="dms-kpi-pill">
+                    <span class="kp-lbl">No Show</span>
+                    <strong class="kp-val" id="kpi-noshow" style="color:var(--color-error);">0</strong>
+                    <span class="kp-sub">del día</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 1: RECEPCIÓN -->
+        <section id="panel-recepcion">
+            <div class="toolbar-slim">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn-pildora btn-sm activa" id="btnRecHoy">Hoy</button>
+                    <button type="button" class="btn-pildora btn-sm" id="btnRecManana">Próximo</button>
+                    <input type="text" id="filtroFechaAsesor" class="dms-input" style="width:120px; height:32px; font-size:0.76rem; background:#fff; text-align:center;" placeholder="Fecha...">
+                </div>
+                <div style="display:flex; align-items:center; gap:6px; flex:1; justify-content:flex-end;">
+                    <input type="text" id="inpBusquedaGlobal" class="dms-input" style="max-width:230px; height:32px; font-size:0.76rem;" placeholder="Buscar Placa, VIN, Orden, Cliente...">
+                    <button type="button" class="btn-pildora btn-sm" id="btnLimpiarBusqueda">✕</button>
+                </div>
+            </div>
+
+            <div class="tarjeta-panel" style="padding:10px 12px;">
+                <div class="tabla-scroll">
+                    <table class="dms-table mobile-cards">
+                        <thead>
+                            <tr>
+                                <th>Hora / Orden</th>
+                                <th style="text-align:left;">Vehículo / Placas</th>
+                                <th style="text-align:left;">Cliente</th>
+                                <th style="text-align:left;">Servicio</th>
+                                <th>Refacciones</th>
+                                <th>Estatus</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyAsesor">
+                            <tr><td colspan="7" style="padding:18px; color:var(--texto-secundario);">Cargando recepción...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: CONTROL DE ÓRDENES -->
+        <section id="panel-ordenes" class="oculto">
+            <div class="toolbar-slim">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;" id="ordFiltroBar">
+                    <button type="button" class="btn-pildora btn-sm activa" data-ord-fil="ABIERTAS">Abiertas</button>
+                    <button type="button" class="btn-pildora btn-sm" data-ord-fil="SLEEPING">🔴 Sleeping (≥1d)</button>
+                    <button type="button" class="btn-pildora btn-sm" data-ord-fil="ESPERA_REF">📦 Esp. Ref. / Pieza</button>
+                    <button type="button" class="btn-pildora btn-sm" data-ord-fil="ENTREGADAS">🟢 Entregadas</button>
+                </div>
+                <input type="text" id="ordBuscar" class="dms-input" style="max-width:220px; height:32px; font-size:0.76rem;" placeholder="Buscar orden, cliente, placas...">
+            </div>
+
+            <div class="tarjeta-panel" style="padding:10px 12px;">
+                <div class="tabla-scroll">
+                    <table class="dms-table mobile-cards">
+                        <thead>
+                            <tr>
+                                <th>No. Orden</th>
+                                <th>Ingreso / Días</th>
+                                <th style="text-align:left;">Vehículo / Placas</th>
+                                <th style="text-align:left;">Cliente / Asesor</th>
+                                <th style="text-align:left;">Técnico / Tiempo</th>
+                                <th>Estatus</th>
+                                <th style="text-align:left;">Última Nota</th>
+                                <th>Gestión</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyOrdenes">
+                            <tr><td colspan="8" style="padding:18px; color:var(--texto-secundario);">Cargando órdenes...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: REFACCIONES Y PRESUPUESTOS -->
+        <section id="panel-presupuestos" class="oculto">
+            <div class="grid-2">
+                <div class="tarjeta-panel">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+                        <div>
+                            <h3 class="panel-subtitulo" style="margin:0;">📦 Validación Pre-picking (Próx. Día)</h3>
+                            <div style="font-size:0.71rem; color:var(--texto-secundario);">Confirma piezas o rechaza para avisar a Citas</div>
+                        </div>
+                        <span class="status-pill" id="pillRefPrepFecha">—</span>
+                    </div>
+                    <div id="listaRefPrepicking" style="max-height:480px; overflow-y:auto;"></div>
+                </div>
+
+                <div class="tarjeta-panel">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+                        <div>
+                            <h3 class="panel-subtitulo" style="margin:0;">💸 Presupuestos y Piezas</h3>
+                            <div style="font-size:0.71rem; color:var(--texto-secundario);">Cotiza, marca Pieza Llegó o registra Venta Perdida</div>
+                        </div>
+                        <button type="button" class="btn-oscuro btn-sm" id="btnNuevoPresupuesto">+ Nuevo</button>
+                    </div>
+                    <div id="listaPresupuestos" style="max-height:480px; overflow-y:auto;"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: VENTAS PERDIDAS -->
+        <section id="panel-vp" class="oculto">
+            <div class="toolbar-slim">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;" id="vpFiltroBar">
+                    <button type="button" class="btn-pildora btn-sm activa" data-vp-st="ALL">Todas</button>
+                    <button type="button" class="btn-pildora btn-sm" data-vp-st="Sin contacto">Sin contacto</button>
+                    <button type="button" class="btn-pildora btn-sm" data-vp-st="En seguimiento">Seguimiento</button>
+                    <button type="button" class="btn-pildora btn-sm" data-vp-st="Recuperada">Recuperadas</button>
+                </div>
+                <span class="status-pill" id="vpTotalMontoPill">Potencial: $0</span>
+            </div>
+
+            <div class="tarjeta-panel" style="padding:10px 12px;">
+                <div class="tabla-scroll">
+                    <table class="dms-table mobile-cards">
+                        <thead>
+                            <tr>
+                                <th>Fecha</th>
+                                <th style="text-align:left;">Cliente / Vehículo</th>
+                                <th style="text-align:left;">Concepto Rechazado</th>
+                                <th style="text-align:left;">Motivo</th>
+                                <th>Monto</th>
+                                <th>Seguimiento</th>
+                                <th>Contacto</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyVP">
+                            <tr><td colspan="7" style="padding:18px; color:var(--texto-secundario);">Sin ventas perdidas.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL 1: RECEPCIÓN Y APERTURA DE ORDEN -->
+    <div id="modalRecepcion" class="fondo-modal">
+        <div class="caja-modal" style="max-width:560px;">
+            <div class="modal-head">
+                <div>
+                    <h3>Recepcionar y Abrir Orden</h3>
+                    <div id="recSubtitulo" style="font-size:0.75rem; color:var(--texto-secundario);"></div>
+                </div>
+                <button type="button" class="btn-pildora btn-sm" data-close-modal>✕</button>
+            </div>
+            <form id="formRecepcion" class="form-grid">
+                <input type="hidden" id="recIdCita">
+                <div class="form-group">
+                    <label for="recNumeroOrden">No. de Orden *</label>
+                    <input type="text" id="recNumeroOrden" class="dms-input" required style="font-weight:700; text-transform:uppercase;">
+                </div>
+                <div class="form-group">
+                    <label for="recPlacas">Placas *</label>
+                    <input type="text" id="recPlacas" class="dms-input" required style="text-transform:uppercase;" placeholder="Ej. YXX-123-A">
+                </div>
+                <div class="form-group">
+                    <label for="recKmActual">Kilometraje Actual *</label>
+                    <input type="number" inputmode="numeric" id="recKmActual" class="dms-input" required min="0" placeholder="Ej. 20450">
+                </div>
+                <div class="form-group">
+                    <label for="recAsesor">Asesor Responsable *</label>
+                    <select id="recAsesor" class="dms-select" required></select>
+                </div>
+                <div class="form-group">
+                    <label for="recTecnico">Técnico Asignado</label>
+                    <select id="recTecnico" class="dms-select"><option value="">Libre (Cualquier bahía)</option></select>
+                </div>
+                <div class="form-group">
+                    <label for="recPruebaCamino">¿Prueba de Camino?</label>
+                    <select id="recPruebaCamino" class="dms-select"><option value="No">No</option><option value="Sí">Sí — Requiere prueba</option></select>
+                </div>
+                <div class="form-group full-width">
+                    <label for="recObs">Instrucciones para el Técnico / Observaciones</label>
+                    <textarea id="recObs" class="dms-textarea" rows="3" placeholder="Detalles que el técnico debe revisar..."></textarea>
+                </div>
+                <div class="form-group full-width" style="display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" class="btn-pildora" data-close-modal>Cancelar</button>
+                    <button type="submit" class="btn-oscuro">✓ Abrir Orden y Enviar a Taller</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: ALTA RÁPIDA SIN CITA / GARANTÍA -->
+    <div id="modalSinCita" class="fondo-modal">
+        <div class="caja-modal" style="max-width:560px;">
+            <div class="modal-head">
+                <div>
+                    <h3>Alta Rápida Sin Cita / Garantía</h3>
+                    <div style="font-size:0.74rem; color:var(--texto-secundario);">Abre orden y la envía directo al Área Técnica</div>
+                </div>
+                <button type="button" class="btn-pildora btn-sm" data-close-modal>✕</button>
+            </div>
+            <form id="formSinCita" class="form-grid">
+                <div class="form-group"><label for="scMarca">Marca *</label><select id="scMarca" class="dms-select" required><option value="GAC">GAC Motor</option><option value="GWM">GWM</option></select></div>
+                <div class="form-group"><label for="scModelo">Modelo *</label><select id="scModelo" class="dms-select" required></select></div>
+                <div class="form-group full-width"><label for="scCliente">Cliente *</label><input type="text" id="scCliente" class="dms-input" required></div>
+                <div class="form-group"><label for="scVin">VIN *</label><input type="text" id="scVin" class="dms-input" minlength="6" maxlength="17" required style="text-transform:uppercase;"></div>
+                <div class="form-group"><label for="scPlacas">Placas *</label><input type="text" id="scPlacas" class="dms-input" required style="text-transform:uppercase;"></div>
+                <div class="form-group"><label for="scTel">WhatsApp (10 dígitos) *</label><input type="tel" inputmode="numeric" id="scTel" class="dms-input" minlength="10" maxlength="10" required></div>
+                <div class="form-group"><label for="scKm">Kilometraje *</label><input type="number" inputmode="numeric" id="scKm" class="dms-input" required min="0"></div>
+                <div class="form-group full-width">
+                    <label>Tipo de Ingreso *</label>
+                    <div style="display:flex; gap:12px; flex-wrap:wrap; background:var(--fondo-pagina); border:1px solid var(--borde-suave); border-radius:10px; padding:8px 12px;">
+                        <label style="display:inline-flex; align-items:center; gap:5px; text-transform:none; color:var(--texto-principal); font-size:0.8rem;"><input type="checkbox" id="scMant"> 🟢 Mant.</label>
+                        <label style="display:inline-flex; align-items:center; gap:5px; text-transform:none; color:var(--texto-principal); font-size:0.8rem;"><input type="checkbox" id="scRep"> 🟡 Rep.</label>
+                        <label style="display:inline-flex; align-items:center; gap:5px; text-transform:none; color:var(--texto-principal); font-size:0.8rem;"><input type="checkbox" id="scDiag"> 🔴 Diag.</label>
+                        <label style="display:inline-flex; align-items:center; gap:5px; text-transform:none; color:var(--texto-principal); font-size:0.8rem;"><input type="checkbox" id="scGar"> 🛡️ Garantía</label>
+                    </div>
+                </div>
+                <div class="form-group full-width"><label for="scDetalle">Detalle del Servicio / Falla *</label><textarea id="scDetalle" class="dms-textarea" rows="2" required></textarea></div>
+                <div class="form-group full-width" style="display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" class="btn-pildora" data-close-modal>Cancelar</button>
+                    <button type="submit" class="btn-oscuro">✓ Crear Orden</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 3: GESTIÓN INTEGRAL DE ORDEN (CON STEPPER POSTVENTA) -->
+    <div id="modalGestionOrden" class="fondo-modal">
+        <div class="caja-modal" style="max-width:620px;">
+            <div class="modal-head">
+                <div>
+                    <h3 id="goTitulo">Gestión de Orden</h3>
+                    <div id="goSubtitulo" style="font-size:0.75rem; color:var(--texto-secundario);"></div>
+                </div>
+                <button type="button" class="btn-pildora btn-sm" data-close-modal>✕</button>
+            </div>
+            <div id="goStepperWrap"></div>
+            <div id="goContactoRapido" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;"></div>
+            <div id="goMetaGrid" class="modal-meta-grid"></div>
+
+            <div style="background:var(--fondo-pagina); border:1px solid var(--borde-suave); border-radius:12px; padding:10px 12px; margin-bottom:10px;">
+                <div style="font-size:0.67rem; font-weight:800; text-transform:uppercase; color:var(--texto-secundario); margin-bottom:4px;">Servicio / Inspección Técnica</div>
+                <div id="goServicio" style="font-size:0.84rem; font-weight:600;"></div>
+                <div id="goInspeccionResumen" style="margin-top:8px; font-size:0.77rem; color:var(--texto-secundario);"></div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+                    <button type="button" class="btn-pildora btn-sm" id="btnGoPDF">📄 PDF Inspección</button>
+                    <button type="button" class="btn-pildora btn-sm" id="btnGoAdicional">+ Adicional</button>
+                    <button type="button" class="btn-pildora btn-sm" id="btnGoPresupuesto">💸 Presupuesto</button>
+                </div>
+            </div>
+
+            <div style="background:var(--fondo-pagina); border:1px solid var(--borde-suave); border-radius:12px; padding:10px 12px; margin-bottom:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <strong style="font-size:0.74rem; text-transform:uppercase; color:var(--texto-secundario);">Bitácora de la Orden</strong>
+                    <button type="button" class="btn-pildora btn-sm" id="btnGoVoz">🎤 Dictar</button>
+                </div>
+                <div id="goBitacoraLista" style="max-height:130px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; margin-bottom:8px;"></div>
+                <div style="display:flex; gap:6px;">
+                    <textarea id="goNuevaNota" class="dms-textarea" rows="1" placeholder="Seguimiento u observación..." style="flex:1; background:#fff;"></textarea>
+                    <button type="button" class="btn-oscuro btn-sm" id="btnGoGuardarNota">Guardar</button>
+                </div>
+            </div>
+
+            <div id="goEntregaBox" style="background:#eef6f0; border:1px solid #c5e1cc; border-radius:12px; padding:11px 12px;">
+                <div style="font-size:0.74rem; font-weight:800; color:var(--color-ok); text-transform:uppercase; margin-bottom:8px;">Paso Final · Entregar Unidad</div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="goCalificacion">Calificación Cliente *</label>
+                        <select id="goCalificacion" class="dms-select" style="background:#fff;">
+                            <option value="Excelente">⭐ Excelente</option>
+                            <option value="Bueno">👍 Bueno</option>
+                            <option value="Regular">⚠️ Regular</option>
+                            <option value="Malo">❌ Malo</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="goMontoFinal">Total Facturado ($)</label>
+                        <input type="number" inputmode="decimal" id="goMontoFinal" class="dms-input" style="background:#fff;" min="0" placeholder="0">
+                    </div>
+                    <div class="form-group full-width oculto" id="goMotivoCalifWrap">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <label for="goMotivoCalif">Motivo (menor a Excelente) *</label>
+                            <button type="button" class="btn-pildora btn-sm" id="btnGoCalifVoz">🎤 Dictar</button>
+                        </div>
+                        <textarea id="goMotivoCalif" class="dms-textarea" rows="2" style="background:#fff;" placeholder="Explica brevemente qué ocurrió..."></textarea>
+                    </div>
+                    <div class="form-group full-width" style="display:flex; justify-content:flex-end;">
+                        <button type="button" class="btn-ok" id="btnGoEntregar" style="width:100%;">✓ Confirmar Entrega y Cerrar Orden</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="../js/modules/asesor.js"></script>
+</body>
+</html>

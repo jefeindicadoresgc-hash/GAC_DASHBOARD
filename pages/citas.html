@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Citas BDC — DMS GAC &amp; GWM</title>
+    <link rel="stylesheet" href="../css/dms.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://npmcdn.com/flatpickr/dist/l10n/es.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+</head>
+<body>
+    <!-- Dock lateral desktop (minimizado por defecto) -->
+    <aside class="dock-flotante-izq escondido" id="dockMenu" aria-label="Menú Citas">
+        <div class="dock-columna">
+            <button type="button" class="dock-btn activa" data-vista="agenda" data-tip="Agendar Cita">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            </button>
+            <button type="button" class="dock-btn" data-vista="prepiking" data-tip="Pre-picking (Hoy / Próx)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="9" x2="9" y2="21"/></svg>
+            </button>
+            <button type="button" class="dock-btn" data-vista="rescate" data-tip="Rescate No Show y Pieza Llegó">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                <span class="dock-badge oculto" id="badgeRescateDock">0</span>
+            </button>
+            <button type="button" class="dock-btn" id="btnImprimirPrepDock" data-tip="Descargar Pre-picking PDF">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            </button>
+            <button type="button" class="dock-btn" onclick="localStorage.clear(); location.href='../index.html'" data-tip="Cerrar Sesión">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            </button>
+        </div>
+        <button type="button" class="dock-toggle-btn" id="btnToggleDock" title="Mostrar / Ocultar menú">‹</button>
+    </aside>
+
+    <!-- Barra inferior táctil en teléfono -->
+    <nav class="mobile-bottom-nav" aria-label="Navegación móvil Citas">
+        <button type="button" class="mob-nav-btn activa" data-vista="agenda"><span class="mob-ico">📅</span><span>Agendar</span></button>
+        <button type="button" class="mob-nav-btn" data-vista="prepiking"><span class="mob-ico">📋</span><span>Pre-pick</span></button>
+        <button type="button" class="mob-nav-btn" data-vista="rescate"><span class="mob-ico">🔄</span><span>Rescate</span><span class="dock-badge oculto" id="badgeRescateMob" style="top:2px; right:16%;">0</span></button>
+        <button type="button" class="mob-nav-btn" id="btnMobPrepPDF"><span class="mob-ico">🖨️</span><span>PDF</span></button>
+    </nav>
+
+    <main class="area-trabajo dock-oculto" id="areaTrabajo">
+        <header class="dms-topbar">
+            <div>
+                <h1 class="dms-titulo" id="uiBrandName">Control de Citas · GAC &amp; GWM</h1>
+                <div class="dms-subtitulo" id="uiFechaSub">Lunes a Sábado · En vivo</div>
+            </div>
+            <div class="dms-controles">
+                <div class="marca-switch" id="citasMarcaSwitch" role="group" aria-label="Filtrar marca">
+                    <button type="button" data-marca="GLOBAL" class="activo-global">Global</button>
+                    <button type="button" data-marca="GAC">GAC</button>
+                    <button type="button" data-marca="GWM">GWM</button>
+                </div>
+                <button type="button" class="btn-pildora btn-sm" id="btnPrepickingPDF">🖨️ Pre-picking</button>
+                <button type="button" class="btn-pildora btn-sm" onclick="localStorage.clear(); location.href='../index.html'">Salir</button>
+            </div>
+        </header>
+
+        <div class="dms-subtabs-row">
+            <nav class="dms-subtabs-bar">
+                <button type="button" class="dms-subtab-btn activa" data-vista="agenda">📅 Agendar Cita</button>
+                <button type="button" class="dms-subtab-btn" data-vista="prepiking">📋 Pre-picking</button>
+                <button type="button" class="dms-subtab-btn" data-vista="rescate">
+                    <span>🔄 Rescate &amp; Por Citar</span>
+                    <span class="subtab-badge oculto" id="badgeRescateTab">0</span>
+                </button>
+            </nav>
+
+            <div class="dms-kpi-strip">
+                <div class="dms-kpi-pill">
+                    <span class="kp-lbl">Hoy</span>
+                    <strong class="kp-val" id="kpiCitasHoy">0</strong>
+                    <span class="kp-sub" id="kpiCitasMananaSub">Próx: 0</span>
+                </div>
+                <div class="dms-kpi-pill">
+                    <span class="kp-lbl">Mant.</span>
+                    <strong class="kp-val" id="kpiMantenimientos" style="color:var(--color-ok);">0</strong>
+                    <span class="kp-sub">Hoy</span>
+                </div>
+                <div class="dms-kpi-pill">
+                    <span class="kp-lbl">Diag/Rep</span>
+                    <strong class="kp-val" id="kpiDiagnosticos" style="color:var(--color-alerta);">0</strong>
+                    <span class="kp-sub">Hoy</span>
+                </div>
+                <div class="dms-kpi-pill">
+                    <span class="kp-lbl">No Show</span>
+                    <strong class="kp-val" id="kpiNoShowMes" style="color:var(--color-error);">0</strong>
+                    <span class="kp-sub" id="kpiNoShowPctSub">0.0%</span>
+                </div>
+                <div class="dms-kpi-pill">
+                    <span class="kp-lbl">Pieza OK</span>
+                    <strong class="kp-val" id="kpiPiezaLlego" style="color:var(--color-ok);">0</strong>
+                    <span class="kp-sub">Por citar</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- VISTA 1: AGENDAR CITA + AGENDA EN VIVO -->
+        <section id="vista-agenda" class="grid-citas-layout">
+            <div class="tarjeta-panel">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:6px;">
+                    <h2 class="panel-subtitulo" style="margin:0;">Nueva Cita de Servicio</h2>
+                    <span class="status-pill">L-V 8:30–17:30 · Sáb 8:30–13:30</span>
+                </div>
+
+                <form id="citaForm" class="form-grid">
+                    <div class="form-group">
+                        <label for="marcaCita">Marca *</label>
+                        <select id="marcaCita" class="dms-select" required>
+                            <option value="GAC">GAC Motor</option>
+                            <option value="GWM">GWM</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="modeloVehiculo">Modelo *</label>
+                        <select id="modeloVehiculo" class="dms-select" required>
+                            <option value="">Seleccione modelo...</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group full-width">
+                        <label for="nombreCliente">Nombre Completo del Cliente *</label>
+                        <input type="text" id="nombreCliente" class="dms-input" placeholder="Ej. Juan Pérez López" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="vin">VIN (17 caracteres) *</label>
+                        <input type="text" id="vin" class="dms-input" minlength="17" maxlength="17" pattern=".{17,17}" required style="text-transform:uppercase;" placeholder="17 dígitos">
+                    </div>
+                    <div class="form-group">
+                        <label for="placasCita">Placas (Opcional)</label>
+                        <input type="text" id="placasCita" class="dms-input" style="text-transform:uppercase;" placeholder="Ej. YXX-123-A">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="telefono">WhatsApp (10 dígitos) *</label>
+                        <input type="tel" id="telefono" class="dms-input" inputmode="numeric" minlength="10" maxlength="10" pattern="\d{10}" required placeholder="9211234567">
+                    </div>
+                    <div class="form-group">
+                        <label for="telefonoAlt">Teléfono Alternativo</label>
+                        <input type="tel" id="telefonoAlt" class="dms-input" inputmode="numeric" maxlength="10" placeholder="Opcional">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="metodoPago">Método de Pago *</label>
+                        <select id="metodoPago" class="dms-select" required>
+                            <option value="Efectivo">Efectivo</option>
+                            <option value="Tarjeta">Tarjeta</option>
+                            <option value="Transferencia">Transferencia</option>
+                            <option value="Garantía">Garantía</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="requiereFactura">¿Requiere Factura? *</label>
+                        <select id="requiereFactura" class="dms-select" required>
+                            <option value="No">No requiere factura</option>
+                            <option value="Sí">Sí requiere factura</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group full-width oculto" id="boxFacturacion">
+                        <label for="datosFacturacion">Datos de Facturación (RFC / Razón Social / Uso CFDI)</label>
+                        <textarea id="datosFacturacion" class="dms-textarea" rows="2"></textarea>
+                    </div>
+
+                    <div class="form-group full-width">
+                        <label>Tipo de Servicio *</label>
+                        <div style="display:flex; gap:12px; flex-wrap:wrap; background:var(--fondo-pagina); border:1px solid var(--borde-suave); border-radius:10px; padding:10px 12px;">
+                            <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.82rem; cursor:pointer; text-transform:none; color:var(--texto-principal);"><input type="checkbox" id="chkMant"> 🟢 Mantenimiento</label>
+                            <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.82rem; cursor:pointer; text-transform:none; color:var(--texto-principal);"><input type="checkbox" id="chkRep"> 🟡 Reparación</label>
+                            <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.82rem; cursor:pointer; text-transform:none; color:var(--texto-principal);"><input type="checkbox" id="chkDiag"> 🔴 Diagnóstico</label>
+                            <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.82rem; cursor:pointer; text-transform:none; color:var(--texto-principal);"><input type="checkbox" id="chkGarantia"> 🛡️ Garantía</label>
+                        </div>
+                    </div>
+
+                    <div class="form-group full-width oculto" id="boxKm">
+                        <label for="kmServicio">Kilometraje del Servicio *</label>
+                        <select id="kmServicio" class="dms-select"><option value="">Seleccione kilometraje...</option></select>
+                    </div>
+
+                    <div class="form-group full-width oculto" id="boxDiag">
+                        <label for="descDiagnostico">Falla / Reparación Solicitada *</label>
+                        <textarea id="descDiagnostico" class="dms-textarea" rows="2" placeholder="Describe brevemente lo que reporta el cliente..."></textarea>
+                    </div>
+
+                    <div class="form-group full-width precio-box" id="precioEstimadoDisplay"></div>
+
+                    <div class="form-group">
+                        <label for="fechaCita">Fecha de Cita (Lun–Sáb) *</label>
+                        <input type="text" id="fechaCita" class="dms-input" placeholder="Seleccione fecha..." required style="background:#fff;">
+                    </div>
+                    <div class="form-group">
+                        <label for="horaCita">Hora Disponible *</label>
+                        <select id="horaCita" class="dms-select" required><option value="">Seleccione fecha primero...</option></select>
+                    </div>
+
+                    <div class="form-group full-width" style="display:flex; gap:8px; margin-top:4px; flex-wrap:wrap;">
+                        <button type="submit" id="btnGuardarPDF" class="btn-oscuro" style="flex:1; min-width:150px; height:40px;">💾 Guardar + Ticket</button>
+                        <button type="submit" id="btnGuardarWA" class="btn-wa" style="flex:1; min-width:150px; height:40px;">💬 Guardar + WhatsApp</button>
+                    </div>
+                </form>
+            </div>
+
+            <aside class="tarjeta-panel">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+                    <h3 class="panel-subtitulo" style="margin:0;">Agenda del Día</h3>
+                    <div style="display:flex; gap:5px;">
+                        <button type="button" class="btn-pildora btn-sm" id="btnAgendaHoy">Hoy</button>
+                        <button type="button" class="btn-pildora btn-sm" id="btnAgendaManana">Próximo</button>
+                    </div>
+                </div>
+                <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px;">
+                    <input type="text" id="filtroAgendaFecha" class="dms-input" style="background:#fff; height:34px; font-size:0.78rem;" placeholder="Fecha...">
+                    <span class="status-pill" id="resumenAgendaPill">0 citas</span>
+                </div>
+                <div id="listaCitasPanel" style="max-height:540px; overflow-y:auto;">
+                    <p style="font-size:0.78rem; color:var(--texto-secundario);">Cargando agenda en vivo...</p>
+                </div>
+            </aside>
+        </section>
+
+        <!-- VISTA 2: PRE-PICKING -->
+        <section id="vista-prepiking" class="oculto">
+            <div class="toolbar-slim">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn-pildora btn-sm activa" data-prep-dia="hoy">Hoy (<span id="cntPrepHoy">0</span>)</button>
+                    <button type="button" class="btn-pildora btn-sm" data-prep-dia="proximo">Próximo (<span id="cntPrepProx">0</span>)</button>
+                    <input type="text" id="prepFechaManual" class="dms-input" style="width:124px; height:32px; font-size:0.76rem; background:#fff;" placeholder="Otra fecha">
+                </div>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; flex:1; justify-content:flex-end;">
+                    <span id="prepRefResumen" class="status-pill">Ref: 0 conf. · 0 rech.</span>
+                    <input type="text" id="prepBuscar" class="dms-input" style="max-width:210px; height:32px; font-size:0.76rem;" placeholder="Buscar cliente, VIN, placas...">
+                </div>
+            </div>
+
+            <div class="tarjeta-panel" style="padding:10px 12px;">
+                <div class="tabla-scroll">
+                    <table class="dms-table mobile-cards">
+                        <thead>
+                            <tr>
+                                <th>Hora</th>
+                                <th>Vehículo</th>
+                                <th style="text-align:left;">Cliente / Tel</th>
+                                <th>VIN / Placas</th>
+                                <th style="text-align:left;">Servicio</th>
+                                <th>Refacciones</th>
+                                <th>Estatus</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyPrepCitas">
+                            <tr><td colspan="7" style="padding:18px; color:var(--texto-secundario);">Cargando Pre-picking...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VISTA 3: RESCATE NO SHOW + PIEZA LLEGÓ -->
+        <section id="vista-rescate" class="oculto">
+            <div class="grid-2">
+                <div class="tarjeta-panel">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <h3 class="panel-subtitulo" style="margin:0;">❌ Rescate No Show</h3>
+                        <span class="status-pill" id="pillNoShowRescate">0 pendientes</span>
+                    </div>
+                    <div id="listaNoShowPanel" style="max-height:520px; overflow-y:auto;"></div>
+                </div>
+
+                <div class="tarjeta-panel">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <h3 class="panel-subtitulo" style="margin:0;">📦 Pieza Llegó (Por Citar)</h3>
+                        <span class="status-pill" id="pillPiezaLlegoLista" style="color:var(--color-ok);">0 listas</span>
+                    </div>
+                    <div id="listaPiezaLlegoPanel" style="max-height:520px; overflow-y:auto;"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Plantillas ocultas para PDF -->
+    <div id="prepickingPlantilla" style="display:none; padding:26px; font-family:Arial, sans-serif; background:#fff; color:#111;">
+        <h2 style="text-align:center; border-bottom:2px solid #181818; padding-bottom:8px; margin-bottom:14px;">
+            Pre-picking Taller GAC &amp; GWM · <span id="prepFechaPDF"></span>
+        </h2>
+        <table style="width:100%; border-collapse:collapse; font-size:11.5px; text-align:left;">
+            <thead>
+                <tr style="background:#ece8dc;">
+                    <th style="padding:7px; border:1px solid #333;">Hora</th>
+                    <th style="padding:7px; border:1px solid #333;">Marca / Vehículo</th>
+                    <th style="padding:7px; border:1px solid #333;">Cliente / Tel</th>
+                    <th style="padding:7px; border:1px solid #333;">Detalle Servicio</th>
+                    <th style="padding:7px; border:1px solid #333;">VIN</th>
+                    <th style="padding:7px; border:1px solid #333;">Refacciones</th>
+                    <th style="padding:7px; border:1px solid #333;">Est.</th>
+                </tr>
+            </thead>
+            <tbody id="prepTablaBodyPDF"></tbody>
+        </table>
+    </div>
+
+    <div id="ticketImpresion" style="display:none; padding:30px; background:#fff; font-family:Arial, sans-serif; color:#181818; width:640px;">
+        <div style="text-align:center; border-bottom:2px solid #181818; padding-bottom:10px; margin-bottom:16px;">
+            <h1 id="tkMarca" style="margin:0; font-size:22px;">GAC MOTOR</h1>
+            <p style="margin:2px 0 0; font-size:12px; color:#555;">Coatzacoalcos, Veracruz · Confirmación de Cita</p>
+        </div>
+        <p style="margin:6px 0;"><strong>Cliente:</strong> <span id="tkCliente"></span></p>
+        <p style="margin:6px 0;"><strong>Teléfono:</strong> <span id="tkTel"></span></p>
+        <p style="margin:6px 0;"><strong>Vehículo:</strong> <span id="tkModelo"></span></p>
+        <p style="margin:6px 0;"><strong>VIN:</strong> <span id="tkVin"></span></p>
+        <p style="margin:6px 0;"><strong>Servicio:</strong> <span id="tkDetalle"></span></p>
+        <p style="margin:6px 0;"><strong>Fecha y Hora:</strong> <span id="tkFecha"></span> a las <span id="tkHora"></span></p>
+        <h3 style="text-align:right; margin-top:18px; border-top:1px solid #ccc; padding-top:10px;">Estimado: <span id="tkCosto"></span></h3>
+    </div>
+
+    <script type="module" src="../js/modules/citas.js"></script>
+</body>
+</html>
