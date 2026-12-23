@@ -28,12 +28,18 @@ function poblarTecnicos() {
     const lista = (configPersonal.tecnicos || []).filter(t => t.activo !== false);
     selectTecnico.innerHTML = '<option value="">Selecciona técnico...</option>' +
         lista.map(t => `<option value="${escapeHTML(t.nombre)}" data-bahia="${escapeHTML(t.bahia || 'Bahía 1')}">${escapeHTML(t.nombre)} (${escapeHTML(t.bahia || 'Taller')})</option>`).join('');
-    if (tecnicoActivo && lista.some(t => t.nombre === tecnicoActivo)) {
-        selectTecnico.value = tecnicoActivo;
-    } else if (lista.length === 1) {
+    if (lista.length === 1) {
         tecnicoActivo = lista[0].nombre;
         bahiaActiva = lista[0].bahia || 'Bahía 1';
         selectTecnico.value = tecnicoActivo;
+        localStorage.setItem('dms_usuario', tecnicoActivo);
+        localStorage.setItem('dms_bahia', bahiaActiva);
+        selectTecnico.style.display = 'none';
+    } else {
+        selectTecnico.style.display = '';
+        if (tecnicoActivo && lista.some(t => t.nombre === tecnicoActivo)) {
+            selectTecnico.value = tecnicoActivo;
+        }
     }
     actualizarSubtituloTecnico();
 }

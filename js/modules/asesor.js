@@ -5,7 +5,7 @@ import { generarPDFResultados } from '../core/pdf-service.js';
 import {
     ESTATUS_ABIERTOS_TALLER, MOTIVOS_NOSHOW, MOTIVOS_VENTA_PERDIDA,
     hoyISO, proximoDiaLaboralISO, diffDiasCalendario, fmtFechaCorta, fmtMinutosCorto,
-    escapeHTML, mxnFormat, badgeMarcaHTML, badgeEstatusHTML, mostrarToast,
+    escapeHTML, mxnFormat, badgeMarcaHTML, badgeEstatusHTML, badgeConfirmacionHTML, mostrarToast,
     inicializarDock, suscribirConfigPersonal, generarFolioOrdenSiguiente,
     previsualizarFolioOrdenSiguiente, confirmarConsecutivoFolio, construirPatchCambioEstatus,
     sanitizarTelefono, construirUrlWhatsApp,
@@ -140,18 +140,26 @@ function filtrarMarca(arr) {
 function poblarSelectsPersonal() {
     const selAse = document.getElementById('recAsesor');
     const selTec = document.getElementById('recTecnico');
+    const listaA = (configPersonal.asesores || []).filter(a => a.activo !== false);
+    const listaT = (configPersonal.tecnicos || []).filter(t => t.activo !== false);
     if (selAse) {
-        const listaA = (configPersonal.asesores || []).filter(a => a.activo !== false);
         selAse.innerHTML = listaA.map(a => `<option value="${escapeHTML(a.nombre)}">${escapeHTML(a.nombre)}</option>`).join('');
-        if (!listaA.some(a => a.nombre === usuarioActual) && usuarioActual) {
-            selAse.insertAdjacentHTML('afterbegin', `<option value="${escapeHTML(usuarioActual)}">${escapeHTML(usuarioActual)}</option>`);
+        if (listaA.length === 1) {
+            selAse.value = listaA[0].nombre;
+        } else {
+            if (!listaA.some(a => a.nombre === usuarioActual) && usuarioActual) {
+                selAse.insertAdjacentHTML('afterbegin', `<option value="${escapeHTML(usuarioActual)}">${escapeHTML(usuarioActual)}</option>`);
+            }
+            selAse.value = usuarioActual;
         }
-        selAse.value = usuarioActual;
     }
     if (selTec) {
-        const listaT = (configPersonal.tecnicos || []).filter(t => t.activo !== false);
-        selTec.innerHTML = '<option value="">Libre (Cualquier bahía)</option>' +
-            listaT.map(t => `<option value="${escapeHTML(t.nombre)}">${escapeHTML(t.nombre)} (${escapeHTML(t.bahia || 'Taller')})</option>`).join('');
+        if (listaT.length === 1) {
+            selTec.innerHTML = `<option value="${escapeHTML(listaT[0].nombre)}" selected>${escapeHTML(listaT[0].nombre)} (${escapeHTML(listaT[0].bahia || 'Bahía 1')})</option>`;
+        } else {
+            selTec.innerHTML = '<option value="">Libre (Cualquier bahía)</option>' +
+                listaT.map(t => `<option value="${escapeHTML(t.nombre)}">${escapeHTML(t.nombre)} (${escapeHTML(t.bahia || 'Taller')})</option>`).join('');
+        }
     }
 }
 
@@ -167,7 +175,7 @@ poblarModelosSinCita();
 function renderizarKPIs() {
     const hoy = hoyISO();
     const base = filtrarMarca(todasCitas);
-    const delDia = base.filter(c => c.fecha === fechaRecepcion);
+    const delDia = base.filter(c => c.fecha === fechaRecepcion && c.status !== 'Cancelada');
     const recDia = delDia.filter(c => ESTATUS_ABIERTOS_TALLER.includes(c.status) || c.status === 'Entregado');
     const nsDia = delDia.filter(c => c.status === 'No Show');
 
@@ -211,7 +219,7 @@ function renderizarRecepcion() {
             `${c.nombreCliente || ''} ${c.vin || ''} ${c.placas || ''} ${c.numeroOrden || ''} ${c.modelo || ''} ${c.detalle || ''}`.toLowerCase().includes(q)
         ).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).slice(0, 60);
     } else {
-        lista = lista.filter(c => c.fecha === fechaRecepcion)
+        lista = lista.filter(c => c.fecha === fechaRecepcion && c.status !== 'Cancelada')
             .sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
     }
 
@@ -256,7 +264,7 @@ function renderizarRecepcion() {
             </td>
             <td data-label="Servicio" style="text-align:left; font-size:0.75rem;">${etq} ${escapeHTML(det)}</td>
             <td data-label="Refacciones">${refTag}</td>
-            <td data-label="Estatus">${badgeEstatusHTML(c.status)}</td>
+            <td data-label="Estatus">${badgeEstatusHTML(c.status)}${c.status === 'Agendada' ? `<div style="margin-top:3px;">${badgeConfirmacionHTML(c)}</div>` : ''}</td>
             <td data-label="Acción">${btns}</td>
         </tr>`;
     }).join('');
@@ -317,7 +325,7 @@ function renderizarPresupuestos() {
     document.getElementById('pillRefPrepFecha').textContent = `Próx: ${fmtFechaCorta(prox)}`;
 
     const citasProx = filtrarMarca(todasCitas)
-        .filter(c => c.fecha === prox && c.status !== 'No Show')
+        .filter(c => c.fecha === prox && c.status !== 'No Show' && c.status !== 'Cancelada')
         .sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
 
     const boxPrep = document.getElementById('listaRefPrepicking');
@@ -648,6 +656,10 @@ document.getElementById('formSinCita').addEventListener('submit', async (e) => {
         const numeroOrden = await generarFolioOrdenSiguiente(marca);
         const ahora = new Date();
         const hora = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
+        const listaA = (configPersonal.asesores || []).filter(a => a.activo !== false);
+        const listaT = (configPersonal.tecnicos || []).filter(t => t.activo !== false);
+        const asesorAuto = listaA.length === 1 ? listaA[0].nombre : usuarioActual;
+        const tecnicoAuto = listaT.length === 1 ? listaT[0].nombre : '';
 
         await addDoc(collection(db, 'citas'), {
             marca,
@@ -661,7 +673,8 @@ document.getElementById('formSinCita').addEventListener('submit', async (e) => {
             esGarantia: esGar,
             detalle: document.getElementById('scDetalle').value.trim(),
             numeroOrden,
-            asesorNombre: usuarioActual,
+            asesorNombre: asesorAuto,
+            tecnicoNombre: tecnicoAuto,
             fecha: hoyISO(),
             hora,
             origen: esGar ? 'GARANTIA' : 'SIN_CITA',

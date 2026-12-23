@@ -22,6 +22,10 @@
             <button type="button" class="dock-btn activa" data-vista="agenda" data-tip="Agendar Cita">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </button>
+            <button type="button" class="dock-btn" data-vista="confirmar" data-tip="Confirmar 3 PM (Día Siguiente)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><polyline points="20 6 9 17 4 12"/></svg>
+                <span class="dock-badge oculto" id="badgeConfirmarDock">0</span>
+            </button>
             <button type="button" class="dock-btn" data-vista="prepiking" data-tip="Pre-picking (Hoy / Próx)">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="9" x2="9" y2="21"/></svg>
             </button>
@@ -42,9 +46,9 @@
     <!-- Barra inferior táctil en teléfono -->
     <nav class="mobile-bottom-nav" aria-label="Navegación móvil Citas">
         <button type="button" class="mob-nav-btn activa" data-vista="agenda"><span class="mob-ico">📅</span><span>Agendar</span></button>
+        <button type="button" class="mob-nav-btn" data-vista="confirmar"><span class="mob-ico">✅</span><span>3 PM</span><span class="dock-badge oculto" id="badgeConfirmarMob" style="top:2px; right:16%;">0</span></button>
         <button type="button" class="mob-nav-btn" data-vista="prepiking"><span class="mob-ico">📋</span><span>Pre-pick</span></button>
         <button type="button" class="mob-nav-btn" data-vista="rescate"><span class="mob-ico">🔄</span><span>Rescate</span><span class="dock-badge oculto" id="badgeRescateMob" style="top:2px; right:16%;">0</span></button>
-        <button type="button" class="mob-nav-btn" id="btnMobPrepPDF"><span class="mob-ico">🖨️</span><span>PDF</span></button>
     </nav>
 
     <main class="area-trabajo dock-oculto" id="areaTrabajo">
@@ -69,6 +73,10 @@
         <div class="dms-subtabs-row">
             <nav class="dms-subtabs-bar">
                 <button type="button" class="dms-subtab-btn activa" data-vista="agenda">📅 Agendar Cita</button>
+                <button type="button" class="dms-subtab-btn" data-vista="confirmar">
+                    <span>✅ Confirmar 3 PM</span>
+                    <span class="subtab-badge oculto" id="badgeConfirmarTab">0</span>
+                </button>
                 <button type="button" class="dms-subtab-btn" data-vista="prepiking">📋 Pre-picking</button>
                 <button type="button" class="dms-subtab-btn" data-vista="rescate">
                     <span>🔄 Rescate &amp; Por Citar</span>
@@ -102,6 +110,13 @@
                     <strong class="kp-val" id="kpiPiezaLlego" style="color:var(--color-ok);">0</strong>
                     <span class="kp-sub">Por citar</span>
                 </div>
+            </div>
+        </div>
+
+        <div id="alertaConfirm3PM" class="tarjeta-panel oculto" style="margin-bottom:12px; padding:10px 14px; border-left:4px solid var(--color-error); background:#fff6f5;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                <div id="alertaConfirm3PMTxt" style="font-size:0.82rem; font-weight:700; color:var(--color-error);"></div>
+                <button type="button" class="btn-oscuro btn-sm" data-vista="confirmar">Ir a Confirmar 3 PM →</button>
             </div>
         </div>
 
@@ -227,6 +242,29 @@
                     <p style="font-size:0.78rem; color:var(--texto-secundario);">Cargando agenda en vivo...</p>
                 </div>
             </aside>
+        </section>
+
+        <!-- VISTA 1B: CONFIRMACIÓN 3 PM (CITAS DÍA SIGUIENTE) -->
+        <section id="vista-confirmar" class="oculto">
+            <div class="tarjeta-panel" style="margin-bottom:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                    <div>
+                        <h2 class="panel-subtitulo" style="margin:0;">✅ Confirmación de Citas 3:00 PM</h2>
+                        <div style="font-size:0.78rem; color:var(--texto-secundario); margin-top:2px;" id="confirm3PMSub">
+                            Envía el speech de WhatsApp y confirma asistencia para el próximo día laboral.
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                        <span class="status-pill" id="confirm3PMFechaPill">Próx: —</span>
+                        <span class="dms-badge st-espera" id="confirm3PMPendPill">Pendientes: 0</span>
+                        <span class="dms-badge st-trabajo" id="confirm3PMEnvPill">WA Enviado: 0</span>
+                        <span class="dms-badge st-terminado" id="confirm3PMConfPill">Confirmadas: 0</span>
+                    </div>
+                </div>
+            </div>
+            <div id="listaConfirmar3PM" class="grid-2">
+                <div class="tarjeta-panel" style="grid-column:1/-1; text-align:center; color:var(--texto-secundario);">Cargando citas por confirmar...</div>
+            </div>
         </section>
 
         <!-- VISTA 2: PRE-PICKING -->

@@ -22,8 +22,8 @@ async function validarAcceso() {
     btnLogin.textContent = 'Validando...';
 
     try {
-        // 1. MAIN GERENCIAL / ADMINISTRADOR
-        if (code === 'MAIN' || code === '0520' || code === 'ADMIN') {
+        // 1. MAIN GERENCIAL / ADMINISTRADOR / LÍDER
+        if (code === 'MAIN' || code === 'LIDER' || code === '0520' || code === 'ADMIN') {
             localStorage.setItem('dms_rol', 'MAIN');
             localStorage.setItem('dms_usuario', 'Gerencia Postventa');
             localStorage.setItem('dms_marca', 'GLOBAL');

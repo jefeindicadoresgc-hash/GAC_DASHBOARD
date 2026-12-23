@@ -3,12 +3,10 @@ import { db, doc, getDoc, setDoc, onSnapshot } from './firebase.js';
 
 export const PERSONAL_DEFAULT = {
     asesores: [
-        { id: 'ase_1', nombre: 'Asesor 1', clave: 'ASE1', activo: true },
-        { id: 'ase_2', nombre: 'Asesor 2', clave: 'ASE2', activo: true }
+        { id: 'ase_1', nombre: 'Asesor Postventa', clave: 'ASE1', activo: true }
     ],
     tecnicos: [
-        { id: 'tec_1', nombre: 'Técnico 1', clave: 'TEC1', bahia: 'Bahía 1', activo: true },
-        { id: 'tec_2', nombre: 'Técnico 2', clave: 'TEC2', bahia: 'Bahía 2', activo: true }
+        { id: 'tec_1', nombre: 'Técnico Postventa', clave: 'TEC1', bahia: 'Bahía 1', activo: true }
     ],
     rangoIdealCitas: { min: 4, max: 10 },
     metaNoShowPct: 5
@@ -24,7 +22,8 @@ export const ESTATUS_ORDEN = [
     'Detenido',
     'Terminado',
     'Entregado',
-    'No Show'
+    'No Show',
+    'Cancelada'
 ];
 
 export const ESTATUS_ABIERTOS_TALLER = [
@@ -202,9 +201,50 @@ export function badgeEstatusHTML(status) {
         'Detenido': 'st-detenido',
         'Terminado': 'st-terminado',
         'Entregado': 'st-entregado',
-        'No Show': 'st-noshow'
+        'No Show': 'st-noshow',
+        'Cancelada': 'st-noshow'
     };
     return `<span class="dms-badge ${mapa[st] || 'st-agendada'}">${escapeHTML(st)}</span>`;
+}
+
+export function fmtFechaLarga(iso) {
+    const dt = parseISOFecha(iso);
+    if (!dt) return String(iso || '');
+    return dt.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+export function esHoraConfirmacion3PM(fechaRef = new Date()) {
+    return fechaRef.getHours() >= 15;
+}
+
+export function badgeConfirmacionHTML(cita) {
+    const st = cita?.confirmacionStatus || 'Pendiente';
+    if (st === 'Confirmada') return '<span class="dms-badge st-terminado">✅ Confirmada</span>';
+    if (st === 'Enviado') return '<span class="dms-badge st-trabajo">💬 WA Enviado</span>';
+    if (st === 'Cancelada') return '<span class="dms-badge st-noshow">✕ Canceló</span>';
+    return '<span class="dms-badge st-espera">🕒 Sin confirmar</span>';
+}
+
+export function generarSpeechConfirmacion(cita) {
+    const marca = String(cita?.marca || 'GAC').toUpperCase();
+    const agencia = marca === 'GWM' ? 'GWM Coatzacoalcos' : 'GAC Motor Coatzacoalcos';
+    const cliente = cita?.nombreCliente || 'estimado cliente';
+    const modelo = cita?.modelo || 'su vehículo';
+    const fechaTxt = fmtFechaLarga(cita?.fecha);
+    const hora = cita?.hora || '';
+    const servicio = cita?.detalle || 'Servicio de postventa';
+    const costoLine = Number(cita?.precioServicio) > 0
+        ? `\n💰 *Estimado:* ${mxnFormat.format(cita.precioServicio)} MXN`
+        : '';
+
+    return `Hola *${cliente}*, le saludamos del departamento de Citas de *${agencia}* 👋\n\n` +
+        `Le escribimos para *confirmar su cita de servicio* para mañana:\n` +
+        `📅 *Fecha:* ${fechaTxt}\n` +
+        `🕐 *Hora:* ${hora} hrs\n` +
+        `🚗 *Vehículo:* ${marca} ${modelo}\n` +
+        `🔧 *Servicio:* ${servicio}${costoLine}\n\n` +
+        `Le recomendamos llegar *10 minutos antes* y traer su *póliza de servicio* y *tarjeta de circulación*.\n\n` +
+        `¿Nos apoya respondiendo *CONFIRMO* para garantizar su lugar en taller? En caso de requerir cambio de horario, con gusto lo reagendamos. ¡Le esperamos!`;
 }
 
 export function badgeMarcaHTML(marca) {

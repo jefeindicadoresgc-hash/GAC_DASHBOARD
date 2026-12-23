@@ -2,7 +2,8 @@
 import { db, collection, doc, onSnapshot } from '../core/firebase.js';
 import { parsearExcelOrdenes, guardarReporteOrdenesFirebase } from './ordenes-excel.js';
 import {
-    ESTATUS_ABIERTOS_TALLER, SECCIONES_ORDEN, hoyISO, diffDiasCalendario, fmtFechaCorta,
+    ESTATUS_ABIERTOS_TALLER, SECCIONES_ORDEN, hoyISO, proximoDiaLaboralISO, esHoraConfirmacion3PM,
+    diffDiasCalendario, fmtFechaCorta,
     fmtMinutosCorto, escapeHTML, mxnFormat, badgeMarcaHTML, badgeEstatusHTML, mostrarToast,
     inicializarDock, suscribirConfigPersonal, guardarConfigPersonal, clasificarGrupoServicio,
     renderStepperPostventaHTML, abrirModal, cerrarModales
@@ -273,7 +274,7 @@ function ejecutarRender() {
     const metaNS = Number(configPersonal.metaNoShowPct) || 5;
 
     const citasMarca = filtrarMarca(todasCitas);
-    const citasMesHastaHoy = citasMarca.filter(c => String(c.fecha || '').startsWith(mesPref) && c.fecha <= hoyStr);
+    const citasMesHastaHoy = citasMarca.filter(c => String(c.fecha || '').startsWith(mesPref) && c.fecha <= hoyStr && c.status !== 'Cancelada');
     const citasProgMes = citasMesHastaHoy.filter(c => c.origen !== 'SIN_CITA');
     const noShowMes = citasProgMes.filter(c => c.status === 'No Show' || c.tuvoNoShow);
     const recibidasMes = citasProgMes.filter(c => ESTATUS_ABIERTOS_TALLER.includes(c.status) || c.status === 'Entregado');
@@ -281,6 +282,11 @@ function ejecutarRender() {
     const abiertasTaller = citasMarca.filter(c => ESTATUS_ABIERTOS_TALLER.includes(c.status));
     const kpiTallerMes = filtrarMarca(todosKpiTaller).filter(k => String(k.fecha || '').startsWith(mesPref));
     const vpMes = filtrarMarca(todasVP).filter(v => String(v.fecha || '').startsWith(mesPref));
+
+    const proxDia = proximoDiaLaboralISO();
+    const citasProxAg = citasMarca.filter(c => c.fecha === proxDia && c.status === 'Agendada' && c.origen !== 'SIN_CITA');
+    const proxConf = citasProxAg.filter(c => c.confirmacionStatus === 'Confirmada').length;
+    const proxPend = citasProxAg.length - proxConf;
 
     const excelOrdenes = filtrarMarca(reporteOrdenesMes?.ordenes || []);
     document.getElementById('cntOrdExcel').textContent = excelOrdenes.length;
@@ -302,7 +308,12 @@ function ejecutarRender() {
     const impExcel = excelOrdenes.reduce((s, o) => s + (Number(o.importe) || 0), 0);
 
     document.getElementById('m-kpi-citas').textContent = citasProgMes.length;
-    document.getElementById('m-kpi-citas-sub').textContent = `Recibidas: ${recibidasMes.length} (${pctRec}%)`;
+    const elCitasSub = document.getElementById('m-kpi-citas-sub');
+    const confirmTag = citasProxAg.length > 0
+        ? ` · Conf. próx: ${proxConf}/${citasProxAg.length}${esHoraConfirmacion3PM() && proxPend > 0 ? ' ⚠️' : ''}`
+        : '';
+    elCitasSub.textContent = `Recibidas: ${recibidasMes.length} (${pctRec}%)${confirmTag}`;
+    elCitasSub.style.color = (esHoraConfirmacion3PM() && proxPend > 0) ? 'var(--color-error)' : '';
     document.getElementById('m-kpi-ordenes').textContent = `${entregadasMes.length} / ${abiertasTaller.length}`;
     document.getElementById('m-kpi-ordenes-sub').textContent = excelOrdenes.length > 0
         ? `Excel: ${excelOrdenes.length} órd. (${mxnFormat.format(impExcel)})`
