@@ -101,16 +101,24 @@ export async function generarPDFResultados(cita, tecnicoData) {
             </p>
         </div>`;
 
-    document.body.appendChild(pdfContenedor);
+    const wrapper = document.createElement('div');
+    wrapper.style.position = 'fixed';
+    wrapper.style.left = '-9999px';
+    wrapper.style.top = '0';
+    wrapper.style.width = '780px';
+    wrapper.style.background = '#ffffff';
+    wrapper.style.zIndex = '-1';
+    wrapper.appendChild(pdfContenedor);
+    document.body.appendChild(wrapper);
     try {
         await window.html2pdf().set({
             margin: 0.4,
             filename: `Reporte_${(cita.numeroOrden || cita.placas || 'Servicio').replace(/[^a-zA-Z0-9_-]/g, '')}.pdf`,
             image: { type: 'jpeg', quality: 0.96 },
-            html2canvas: { scale: 2 },
+            html2canvas: { scale: 2, useCORS: true, scrollX: 0, scrollY: 0, windowWidth: 820 },
             jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
         }).from(pdfContenedor).save();
     } finally {
-        document.body.removeChild(pdfContenedor);
+        if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
     }
 }

@@ -3,6 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#f5f3ec">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="../manifest.json">
     <title>Main Gerencial — DMS GAC Motor &amp; GWM</title>
     <link rel="stylesheet" href="../css/dms.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
@@ -55,21 +59,28 @@
                     <button type="button" data-marca="GAC">GAC</button>
                     <button type="button" data-marca="GWM">GWM</button>
                 </div>
-                <select id="mainMes" class="dms-select dms-select-inline" aria-label="Mes">
-                    <option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option>
-                    <option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option>
-                    <option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option>
-                    <option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
-                </select>
-                <select id="mainAnio" class="dms-select dms-select-inline" aria-label="Año">
-                    <option value="2025">2025</option><option value="2026">2026</option><option value="2027">2027</option>
-                </select>
-                <label class="btn-oscuro btn-sm" style="cursor:pointer;" for="inpExcelOrdenes" title="Cargar Reporte de Órdenes (.xls/.xlsx/.csv)">📄 Cargar Órdenes</label>
-                <input type="file" id="inpExcelOrdenes" accept=".xls,.xlsx,.csv" style="display:none;">
-                <button type="button" class="btn-pildora btn-sm" id="btnExportExcel">⬇ Excel</button>
-                <button type="button" class="btn-pildora btn-sm" onclick="window.open('citas.html','_blank')">Citas ⭧</button>
-                <button type="button" class="btn-pildora btn-sm" onclick="window.open('asesor.html','_blank')">Asesor ⭧</button>
-                <button type="button" class="btn-pildora btn-sm" onclick="window.open('tecnico.html','_blank')">Taller ⭧</button>
+                <div class="main-ctrl-grupo">
+                    <select id="mainMes" class="dms-select dms-select-inline" aria-label="Mes">
+                        <option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option>
+                        <option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option>
+                        <option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option>
+                        <option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
+                    </select>
+                    <select id="mainAnio" class="dms-select dms-select-inline" aria-label="Año">
+                        <option value="2025">2025</option><option value="2026">2026</option><option value="2027">2027</option>
+                    </select>
+                </div>
+                <div class="main-ctrl-grupo">
+                    <label class="btn-oscuro btn-sm" style="cursor:pointer;" for="inpExcelOrdenes" title="Cargar Reporte de Órdenes (.xls/.xlsx/.csv)">📄 Cargar Órdenes</label>
+                    <input type="file" id="inpExcelOrdenes" accept=".xls,.xlsx,.csv" style="display:none;">
+                    <button type="button" class="btn-pildora btn-sm" id="btnExportExcel">⬇ Excel</button>
+                </div>
+                <div class="main-ctrl-modulos">
+                    <button type="button" class="btn-pildora btn-sm" onclick="location.href='citas.html'">Citas</button>
+                    <button type="button" class="btn-pildora btn-sm" onclick="location.href='asesor.html'">Asesor</button>
+                    <button type="button" class="btn-pildora btn-sm" onclick="location.href='tecnico.html'">Taller</button>
+                    <button type="button" class="btn-pildora btn-sm" style="color:var(--color-error);" onclick="localStorage.clear(); location.href='../index.html'">Salir</button>
+                </div>
             </div>
         </header>
 
@@ -307,7 +318,10 @@
                         <button type="button" class="btn-pildora btn-sm" id="btnAddTecnico">+ Agregar</button>
                     </div>
                     <div id="listaCfgTecnicos" style="display:flex; flex-direction:column; gap:7px; margin-bottom:10px;"></div>
-                    <div style="font-size:0.71rem; color:var(--texto-secundario);">Accesos fijos: <strong>MAIN</strong> (o 0520), <strong>CITAS</strong>, <strong>CITASGAC</strong>, <strong>CITASGWM</strong>, <strong>ASESOR</strong>, <strong>REF</strong>, <strong>TECNICO</strong>.</div>
+                    <div style="display:flex; flex-direction:column; gap:8px;">
+                        <button type="button" class="btn-oscuro btn-sm" id="btnGuardarPersonalTec">💾 Guardar Personal y Claves</button>
+                        <div style="font-size:0.71rem; color:var(--texto-secundario);">Accesos fijos: <strong>MAIN</strong> (o 0520), <strong>CITAS</strong>, <strong>CITASGAC</strong>, <strong>CITASGWM</strong>, <strong>ASESOR</strong>, <strong>REF</strong>, <strong>TECNICO</strong>.</div>
+                    </div>
                 </div>
             </div>
 

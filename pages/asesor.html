@@ -3,6 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#f5f3ec">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="../manifest.json">
     <title>Recepción, Órdenes y Refacciones — DMS GAC &amp; GWM</title>
     <link rel="stylesheet" href="../css/dms.css">
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -55,8 +59,10 @@
                     <button type="button" data-marca="GAC">GAC</button>
                     <button type="button" data-marca="GWM">GWM</button>
                 </div>
-                <button type="button" class="btn-oscuro btn-sm" id="btnAbrirSinCita">+ Sin Cita / Gar.</button>
-                <button type="button" class="btn-pildora btn-sm" onclick="localStorage.clear(); location.href='../index.html'">Salir</button>
+                <div class="main-ctrl-grupo">
+                    <button type="button" class="btn-oscuro btn-sm" id="btnAbrirSinCita">+ Sin Cita / Gar.</button>
+                    <button type="button" class="btn-pildora btn-sm" style="color:var(--color-error);" onclick="localStorage.clear(); location.href='../index.html'">Salir</button>
+                </div>
             </div>
         </header>
 
@@ -250,11 +256,11 @@
                 <input type="hidden" id="recIdCita">
                 <div class="form-group">
                     <label for="recNumeroOrden">No. de Orden *</label>
-                    <input type="text" id="recNumeroOrden" class="dms-input" required style="font-weight:700; text-transform:uppercase;">
+                    <input type="text" id="recNumeroOrden" class="dms-input" autocapitalize="characters" required style="font-weight:700; text-transform:uppercase;">
                 </div>
                 <div class="form-group">
                     <label for="recPlacas">Placas *</label>
-                    <input type="text" id="recPlacas" class="dms-input" required style="text-transform:uppercase;" placeholder="Ej. YXX-123-A">
+                    <input type="text" id="recPlacas" class="dms-input" autocapitalize="characters" required style="text-transform:uppercase;" placeholder="Ej. YXX-123-A">
                 </div>
                 <div class="form-group">
                     <label for="recKmActual">Kilometraje Actual *</label>
@@ -297,9 +303,9 @@
             <form id="formSinCita" class="form-grid">
                 <div class="form-group"><label for="scMarca">Marca *</label><select id="scMarca" class="dms-select" required><option value="GAC">GAC Motor</option><option value="GWM">GWM</option></select></div>
                 <div class="form-group"><label for="scModelo">Modelo *</label><select id="scModelo" class="dms-select" required></select></div>
-                <div class="form-group full-width"><label for="scCliente">Cliente *</label><input type="text" id="scCliente" class="dms-input" required></div>
-                <div class="form-group"><label for="scVin">VIN *</label><input type="text" id="scVin" class="dms-input" minlength="6" maxlength="17" required style="text-transform:uppercase;"></div>
-                <div class="form-group"><label for="scPlacas">Placas *</label><input type="text" id="scPlacas" class="dms-input" required style="text-transform:uppercase;"></div>
+                <div class="form-group full-width"><label for="scCliente">Cliente *</label><input type="text" id="scCliente" class="dms-input" autocomplete="name" required></div>
+                <div class="form-group"><label for="scVin">VIN *</label><input type="text" id="scVin" class="dms-input" minlength="6" maxlength="17" autocapitalize="characters" required style="text-transform:uppercase;"></div>
+                <div class="form-group"><label for="scPlacas">Placas *</label><input type="text" id="scPlacas" class="dms-input" autocapitalize="characters" required style="text-transform:uppercase;"></div>
                 <div class="form-group"><label for="scTel">WhatsApp (10 dígitos) *</label><input type="tel" inputmode="numeric" id="scTel" class="dms-input" minlength="10" maxlength="10" required></div>
                 <div class="form-group"><label for="scKm">Kilometraje *</label><input type="number" inputmode="numeric" id="scKm" class="dms-input" required min="0"></div>
                 <div class="form-group full-width">

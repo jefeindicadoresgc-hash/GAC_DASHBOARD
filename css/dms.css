@@ -27,6 +27,11 @@
     -webkit-tap-highlight-color: transparent;
 }
 
+html {
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+}
+
 body {
     background: var(--fondo-pagina);
     color: var(--texto-principal);
@@ -34,7 +39,17 @@ body {
     font-size: 13.5px;
     line-height: 1.42;
     min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
+}
+
+input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--texto-principal);
+    flex-shrink: 0;
+    cursor: pointer;
 }
 
 body.modal-open {
@@ -839,6 +854,46 @@ table.dms-table tbody tr:hover { background: #faf8f3; }
 .dms-toast.ok { background: var(--color-ok); }
 .dms-toast.err { background: var(--color-error); }
 
+.cfg-row-ase {
+    display: grid;
+    grid-template-columns: 1fr 110px 38px;
+    gap: 6px;
+    align-items: center;
+}
+.cfg-row-tec {
+    display: grid;
+    grid-template-columns: 1fr 86px 96px 38px;
+    gap: 6px;
+    align-items: center;
+}
+.cfg-row-ase .dms-input,
+.cfg-row-tec .dms-input { height: 36px; }
+.cfg-del-btn { padding: 4px 8px; min-width: 36px; height: 36px; }
+
+.main-ctrl-grupo {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+/* SweetAlert2 responsivo en teléfono */
+.swal2-popup {
+    border-radius: 18px !important;
+    font-family: var(--font-sans) !important;
+    max-width: calc(100vw - 24px) !important;
+}
+.swal2-input,
+.swal2-select,
+.swal2-textarea {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 8px 0 !important;
+    box-sizing: border-box !important;
+    border-radius: 10px !important;
+    font-size: 16px !important;
+}
+
 /* ================= RESPONSIVE TABLET Y TELÉFONO (< 820px) ================= */
 @media (max-width: 1080px) {
     .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -847,23 +902,188 @@ table.dms-table tbody tr:hover { background: #faf8f3; }
 
 @media (max-width: 820px) {
     .dock-flotante-izq { display: none !important; }
-    .mobile-bottom-nav { display: flex !important; }
+    .mobile-bottom-nav {
+        display: flex !important;
+        min-height: 58px;
+        align-items: stretch;
+    }
+    .mob-nav-btn {
+        padding: 6px 4px;
+        font-size: 0.67rem;
+        min-height: 46px;
+    }
     .dms-subtabs-bar { display: none !important; }
     .area-trabajo, .area-trabajo.dock-oculto {
         margin-left: 0;
-        padding: 10px 10px 84px;
+        padding: 10px 10px calc(86px + env(safe-area-inset-bottom));
     }
-    .dms-topbar { padding: 10px 12px; border-radius: 14px; }
-    .dms-titulo { font-size: 1rem; }
-    .dms-kpi-strip { justify-content: stretch; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; }
-    .dms-kpi-pill { min-width: 0; padding: 6px 8px; }
-    .kp-val { font-size: 0.96rem; }
+
+    /* Evitar auto-zoom de Safari iOS al tocar inputs (< 16px) */
+    .dms-input,
+    .dms-select,
+    .dms-textarea,
+    .semaforo-select,
+    .portal-input {
+        font-size: 16px !important;
+        min-height: 42px;
+    }
+    .dms-select-inline {
+        height: 40px !important;
+        font-size: 14px !important;
+    }
+
+    /* Topbar móvil ordenada */
+    .dms-topbar {
+        padding: 11px 12px;
+        border-radius: 14px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 9px;
+    }
+    .dms-titulo { font-size: 1.04rem; }
+    .dms-controles {
+        width: 100%;
+        gap: 7px;
+    }
+    .dms-controles .marca-switch {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+    }
+    .dms-controles .marca-switch button {
+        padding: 8px 6px;
+        font-size: 0.8rem;
+        min-height: 36px;
+    }
+    .main-ctrl-grupo {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+    }
+    .main-ctrl-grupo > * { width: 100%; }
+    .main-ctrl-modulos {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+    }
+    .main-ctrl-modulos > * { width: 100%; padding-left: 6px; padding-right: 6px; }
+
+    /* Popover de filtros: anclado a la izquierda en móvil para que no se corte */
+    .dms-subtabs-row { gap: 8px; }
+    .filtros-pop-wrap { width: 100%; }
+    .filtros-pop-wrap > button { width: 100%; justify-content: space-between; }
+    .filtros-popover {
+        left: 0;
+        right: auto;
+        width: min(340px, calc(100vw - 20px));
+    }
+
+    /* Toolbars y buscadores de ancho completo */
+    .toolbar-slim {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        padding: 10px;
+    }
+    .toolbar-slim > div {
+        width: 100%;
+        justify-content: flex-start !important;
+    }
+    .toolbar-slim .dms-input {
+        width: 100% !important;
+        max-width: 100% !important;
+        flex: 1;
+    }
+
+    /* KPI strip equilibrada */
+    .dms-kpi-strip {
+        justify-content: stretch;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+        width: 100%;
+    }
+    .dms-kpi-pill { min-width: 0; padding: 7px 9px; }
+    .kp-val { font-size: 1rem; }
+
+    /* Formularios y botones táctiles */
     .form-grid { grid-template-columns: 1fr; }
     .full-width { grid-column: span 1; }
     .modal-meta-grid { grid-template-columns: 1fr; }
-    .caja-modal { padding: 16px 14px; border-radius: 16px; max-height: 92vh; }
-    .dms-toast { bottom: 76px; left: 12px; right: 12px; text-align: center; }
-    .btn-oscuro, .btn-pildora, .btn-ok, .btn-error, .btn-wa { min-height: 36px; }
+    .btn-oscuro, .btn-pildora, .btn-ok, .btn-error, .btn-wa {
+        min-height: 40px;
+        padding: 8px 14px;
+        font-size: 0.82rem;
+    }
+    .btn-sm {
+        min-height: 38px;
+        padding: 7px 11px;
+        font-size: 0.78rem;
+    }
+    .tech-grid { grid-template-columns: 1fr; }
+    .tech-card button { min-height: 48px !important; font-size: 0.9rem !important; }
+    .timer-display { font-size: 1.7rem; padding: 12px; }
+
+    /* Filas de personal apiladas cómodamente en móvil */
+    .cfg-row-ase,
+    .cfg-row-tec {
+        grid-template-columns: 1fr 1fr 42px;
+        background: var(--fondo-pagina);
+        border: 1px solid var(--borde-suave);
+        border-radius: 12px;
+        padding: 8px;
+        gap: 7px;
+    }
+    .cfg-row-ase .cfg-ase-nom,
+    .cfg-row-tec .cfg-tec-nom {
+        grid-column: 1 / -1;
+    }
+    .cfg-row-ase .cfg-ase-cla {
+        grid-column: 1 / 3;
+    }
+    .cfg-del-btn { height: 42px; min-width: 42px; }
+
+    /* Evitar scroll atrapado dentro de contenedores pequeños en celular */
+    .tabla-scroll,
+    #listaCitasPanel,
+    #listaNoShowPanel,
+    #listaPiezaLlegoPanel,
+    #listaRefPrepicking,
+    #listaPresupuestos {
+        max-height: none !important;
+        overflow-y: visible !important;
+    }
+
+    /* Modales estilo hoja inferior (Bottom Sheet) en teléfono */
+    .fondo-modal {
+        align-items: flex-end;
+        padding: 0;
+    }
+    .caja-modal {
+        max-width: 100% !important;
+        max-height: 92dvh;
+        border-radius: 20px 20px 0 0;
+        border-bottom: none;
+        padding: 14px 14px calc(18px + env(safe-area-inset-bottom));
+        -webkit-overflow-scrolling: touch;
+    }
+    .modal-head {
+        position: sticky;
+        top: -14px;
+        background: var(--fondo-tarjeta);
+        padding-top: 10px;
+        z-index: 5;
+    }
+
+    .dms-toast {
+        bottom: calc(70px + env(safe-area-inset-bottom));
+        left: 12px;
+        right: 12px;
+        text-align: center;
+        font-size: 0.84rem;
+    }
 
     /* Tablas responsivas -> Tarjetas táctiles limpias en teléfono */
     table.dms-table.mobile-cards thead { display: none; }
@@ -875,9 +1095,9 @@ table.dms-table tbody tr:hover { background: #faf8f3; }
     table.dms-table.mobile-cards tr {
         background: var(--fondo-pagina);
         border: 1px solid var(--borde-suave);
-        border-radius: 12px;
-        padding: 9px 11px;
-        margin-bottom: 8px;
+        border-radius: 14px;
+        padding: 10px 12px;
+        margin-bottom: 10px;
     }
 
     table.dms-table.mobile-cards td {
@@ -886,19 +1106,22 @@ table.dms-table tbody tr:hover { background: #faf8f3; }
         align-items: center;
         gap: 10px;
         text-align: right !important;
-        padding: 4px 0;
+        padding: 6px 0;
         border-bottom: 1px dashed #e5dfd0;
+        white-space: normal !important;
+        word-break: break-word;
     }
 
     table.dms-table.mobile-cards td:last-child {
         border-bottom: none;
-        padding-top: 7px;
+        padding-top: 9px;
         justify-content: flex-end;
+        flex-wrap: wrap;
     }
 
     table.dms-table.mobile-cards td::before {
         content: attr(data-label);
-        font-size: 0.66rem;
+        font-size: 0.68rem;
         font-weight: 800;
         text-transform: uppercase;
         color: var(--texto-secundario);
@@ -912,3 +1135,11 @@ table.dms-table tbody tr:hover { background: #faf8f3; }
     }
     table.dms-table.mobile-cards td[colspan]::before { display: none; }
 }
+
+@media (max-width: 480px) {
+    .dms-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .noshow-dias-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .portal-caja { padding: 26px 18px 22px; border-radius: 18px; }
+    .chart-wrap { height: 220px; }
+}
+

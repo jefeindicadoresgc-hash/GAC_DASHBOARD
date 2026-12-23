@@ -3,6 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#f5f3ec">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="manifest.json">
     <title>DMS Service — GAC Motor &amp; GWM Coatzacoalcos</title>
     <link rel="stylesheet" href="css/dms.css">
 </head>
@@ -16,8 +20,8 @@
         <p class="portal-sub">Coatzacoalcos, Ver. · Acceso rápido (PC y Teléfono)</p>
 
         <div style="display:flex; flex-direction:column; gap:12px;">
-            <input type="password" id="loginCode" class="portal-input" placeholder="CLAVE" autocomplete="off" autofocus>
-            <button type="button" id="btnLogin" class="btn-oscuro" style="height:44px; font-size:0.88rem;">Ingresar al Sistema</button>
+            <input type="password" id="loginCode" class="portal-input" placeholder="CLAVE" autocomplete="off" autocapitalize="characters" enterkeyhint="go" autofocus>
+            <button type="button" id="btnLogin" class="btn-oscuro" style="height:46px; font-size:0.92rem;">Ingresar al Sistema</button>
         </div>
 
         <p id="errorMsg" class="portal-error">⚠️ Clave no reconocida. Verifica tu acceso.</p>

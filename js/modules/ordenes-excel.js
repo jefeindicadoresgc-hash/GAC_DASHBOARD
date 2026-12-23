@@ -168,6 +168,10 @@ export async function parsearExcelOrdenes(file) {
 }
 
 export async function guardarReporteOrdenesFirebase(claveMes, reporteData) {
+    const aproxBytes = new Blob([JSON.stringify(reporteData)]).size;
+    if (aproxBytes > 920000) {
+        throw new Error(`El reporte es demasiado grande (${Math.round(aproxBytes / 1024)} KB, límite 900 KB). Filtra solo el mes actual antes de subirlo.`);
+    }
     const refDoc = doc(db, 'ordenes_reporte', claveMes);
     await setDoc(refDoc, reporteData);
 }

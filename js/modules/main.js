@@ -41,8 +41,13 @@ let timerRender = null;
 const hoy = new Date();
 const elMes = document.getElementById('mainMes');
 const elAnio = document.getElementById('mainAnio');
+const anioActual = hoy.getFullYear();
+if (elAnio) {
+    elAnio.innerHTML = [anioActual - 1, anioActual, anioActual + 1]
+        .map(y => `<option value="${y}">${y}</option>`).join('');
+}
 elMes.value = String(hoy.getMonth() + 1).padStart(2, '0');
-elAnio.value = String(hoy.getFullYear());
+elAnio.value = String(anioActual);
 
 function claveMesActual() {
     return `${elAnio.value}_${elMes.value}`;
@@ -222,9 +227,17 @@ document.getElementById('inpExcelOrdenes').addEventListener('change', async (e) 
 });
 
 // ================= MOTOR DE GRÁFICAS SIN PARPADEO =================
+let reintentosChart = 0;
 function dibujarChart(clave, canvasId, config) {
     const canvas = document.getElementById(canvasId);
-    if (!canvas || typeof window.Chart === 'undefined') return;
+    if (!canvas) return;
+    if (typeof window.Chart === 'undefined') {
+        if (reintentosChart < 12) {
+            reintentosChart++;
+            setTimeout(() => programarRender(true), 250);
+        }
+        return;
+    }
     const yaAnim = chartsAnimadas.has(clave);
     config.options = config.options || {};
     config.options.animation = yaAnim ? false : { duration: 360, easing: 'easeOutQuart' };
@@ -257,6 +270,7 @@ function ejecutarRender() {
     const rangoSem = obtenerRangoSemana();
     const LCI = Math.max(0, Number(document.getElementById('inpMinCitas').value) || 0);
     const LCS = Math.max(LCI + 1, Number(document.getElementById('inpMaxCitas').value) || 10);
+    const metaNS = Number(configPersonal.metaNoShowPct) || 5;
 
     const citasMarca = filtrarMarca(todasCitas);
     const citasMesHastaHoy = citasMarca.filter(c => String(c.fecha || '').startsWith(mesPref) && c.fecha <= hoyStr);
@@ -295,7 +309,7 @@ function ejecutarRender() {
         : `Mant: ${cntMant} · Rep: ${cntRep} · Diag: ${cntDiag}`;
     const elNS = document.getElementById('m-kpi-noshow');
     elNS.textContent = `${pctNS.toFixed(1)}%`;
-    elNS.style.color = pctNS > 5 ? 'var(--color-error)' : 'var(--color-ok)';
+    elNS.style.color = pctNS > metaNS ? 'var(--color-error)' : 'var(--color-ok)';
     document.getElementById('m-kpi-noshow-sub').textContent = `${noShowMes.length} faltas · ${reagMes} reag.`;
     document.getElementById('m-kpi-tiempo').textContent = fmtMinutosCorto(segProm);
     document.getElementById('m-kpi-vp-sub').textContent = `Ventas perdidas: ${mxnFormat.format(montoVP)}`;
@@ -378,7 +392,7 @@ function ejecutarRender() {
         const s = porSem[k];
         if (!s.c) return `<div class="ns-dia-chip"><span>${s.l}</span><strong>—</strong></div>`;
         const p = (s.n / s.c) * 100;
-        return `<div class="ns-dia-chip ${p > 5 ? 'ns-alerta' : 'ns-ok'}" title="${s.n} de ${s.c} citas"><span>${s.l}</span><strong>${p.toFixed(1)}%</strong></div>`;
+        return `<div class="ns-dia-chip ${p > metaNS ? 'ns-alerta' : 'ns-ok'}" title="${s.n} de ${s.c} citas"><span>${s.l}</span><strong>${p.toFixed(1)}%</strong></div>`;
     }).join('');
 
     const totCVis = diasVis.reduce((s, x) => s + x.citas, 0);
@@ -426,7 +440,7 @@ function ejecutarRender() {
                     backgroundColor: 'rgba(184,50,39,0.09)',
                     fill: true,
                     borderWidth: 2,
-                    pointBackgroundColor: pctNSD.map(p => p > 5 ? PALETA.rojo : PALETA.verde)
+                    pointBackgroundColor: pctNSD.map(p => p > metaNS ? PALETA.rojo : PALETA.verde)
                 }]
             },
             options: {
@@ -619,16 +633,19 @@ function renderizarExcelOrdenes() {
     ).join('');
 
     // Índice rápido de cruce con DMS (por orden, VIN o placa)
-    const setOrdenesDMS = new Set(todasCitas.map(c => String(c.numeroOrden || '').toUpperCase()).filter(Boolean));
-    const setVinsDMS = new Set(todasCitas.map(c => String(c.vin || '').toUpperCase().slice(-8)).filter(Boolean));
-    const setPlacasDMS = new Set(todasCitas.map(c => String(c.placas || '').toUpperCase()).filter(Boolean));
+    const setOrdenesDMS = new Set(todasCitas.map(c => String(c.numeroOrden || '').toUpperCase().trim()).filter(Boolean));
+    const setVinsDMS = new Set(todasCitas.map(c => String(c.vin || '').toUpperCase().trim()).filter(v => v.length >= 6).map(v => v.slice(-8)));
+    const setPlacasDMS = new Set(todasCitas.map(c => String(c.placas || '').toUpperCase().trim()).filter(Boolean));
 
     tb.innerHTML = lista.length === 0
         ? '<tr><td colspan="7" style="padding:16px; color:var(--texto-secundario);">Sin coincidencias en el reporte.</td></tr>'
         : lista.map(o => {
-            const enDms = setOrdenesDMS.has(o.orden)
-                || (o.vin && setVinsDMS.has(o.vin.slice(-8)))
-                || (o.placas && setPlacasDMS.has(o.placas));
+            const ordNorm = String(o.orden || '').toUpperCase().trim();
+            const vinNorm = String(o.vin || '').toUpperCase().trim();
+            const plcNorm = String(o.placas || '').toUpperCase().trim();
+            const enDms = (ordNorm && setOrdenesDMS.has(ordNorm))
+                || (vinNorm.length >= 6 && setVinsDMS.has(vinNorm.slice(-8)))
+                || (plcNorm && setPlacasDMS.has(plcNorm));
             const cruceHtml = enDms
                 ? '<span class="dms-badge st-terminado">✓ En DMS</span>'
                 : '<span class="dms-badge st-agendada">Solo Excel</span>';
@@ -723,59 +740,130 @@ function renderizarConfigYVP(vpMes) {
     renderizarListaPersonal();
 }
 
+function sincronizarPersonalDesdeDOM() {
+    const nomAse = [...document.querySelectorAll('.cfg-ase-nom')];
+    const claAse = [...document.querySelectorAll('.cfg-ase-cla')];
+    if (nomAse.length) {
+        configPersonal.asesores = nomAse.map((el, i) => ({
+            id: configPersonal.asesores[i]?.id || `ase_${Date.now()}_${i}`,
+            nombre: el.value,
+            clave: (claAse[i]?.value || '').toUpperCase(),
+            activo: true
+        }));
+    }
+    const nomTec = [...document.querySelectorAll('.cfg-tec-nom')];
+    const claTec = [...document.querySelectorAll('.cfg-tec-cla')];
+    const bahTec = [...document.querySelectorAll('.cfg-tec-bah')];
+    if (nomTec.length) {
+        configPersonal.tecnicos = nomTec.map((el, i) => ({
+            id: configPersonal.tecnicos[i]?.id || `tec_${Date.now()}_${i}`,
+            nombre: el.value,
+            clave: (claTec[i]?.value || '').toUpperCase(),
+            bahia: bahTec[i]?.value || `Bahía ${i + 1}`,
+            activo: true
+        }));
+    }
+}
+
 function renderizarListaPersonal() {
     document.getElementById('listaCfgAsesores').innerHTML = (configPersonal.asesores || []).map((a, i) => `
-        <div style="display:grid; grid-template-columns:1fr 100px 34px; gap:6px; align-items:center;">
-            <input class="dms-input cfg-ase-nom" value="${escapeHTML(a.nombre)}" placeholder="Nombre asesor" style="height:34px;">
-            <input class="dms-input cfg-ase-cla" value="${escapeHTML(a.clave)}" placeholder="Clave" style="height:34px; text-transform:uppercase;">
-            <button type="button" class="btn-pildora btn-sm" style="color:var(--color-error); padding:4px 8px;" data-del-ase="${i}">✕</button>
+        <div class="cfg-row-ase">
+            <input class="dms-input cfg-ase-nom" value="${escapeHTML(a.nombre)}" placeholder="Nombre asesor">
+            <input class="dms-input cfg-ase-cla" value="${escapeHTML(a.clave)}" placeholder="Clave" style="text-transform:uppercase;">
+            <button type="button" class="btn-pildora btn-sm cfg-del-btn" style="color:var(--color-error);" data-del-ase="${i}" title="Quitar">✕</button>
         </div>`).join('');
 
     document.getElementById('listaCfgTecnicos').innerHTML = (configPersonal.tecnicos || []).map((t, i) => `
-        <div style="display:grid; grid-template-columns:1fr 82px 86px 34px; gap:6px; align-items:center;">
-            <input class="dms-input cfg-tec-nom" value="${escapeHTML(t.nombre)}" placeholder="Nombre técnico" style="height:34px;">
-            <input class="dms-input cfg-tec-cla" value="${escapeHTML(t.clave)}" placeholder="PIN" style="height:34px; text-transform:uppercase;">
-            <input class="dms-input cfg-tec-bah" value="${escapeHTML(t.bahia || 'Bahía 1')}" placeholder="Bahía" style="height:34px;">
-            <button type="button" class="btn-pildora btn-sm" style="color:var(--color-error); padding:4px 8px;" data-del-tec="${i}">✕</button>
+        <div class="cfg-row-tec">
+            <input class="dms-input cfg-tec-nom" value="${escapeHTML(t.nombre)}" placeholder="Nombre técnico">
+            <input class="dms-input cfg-tec-cla" value="${escapeHTML(t.clave)}" placeholder="PIN" style="text-transform:uppercase;">
+            <input class="dms-input cfg-tec-bah" value="${escapeHTML(t.bahia || 'Bahía 1')}" placeholder="Bahía">
+            <button type="button" class="btn-pildora btn-sm cfg-del-btn" style="color:var(--color-error);" data-del-tec="${i}" title="Quitar">✕</button>
         </div>`).join('');
 }
 
 document.getElementById('btnAddAsesor').addEventListener('click', () => {
+    sincronizarPersonalDesdeDOM();
     configPersonal.asesores.push({ id: `ase_${Date.now()}`, nombre: '', clave: '', activo: true });
     renderizarListaPersonal();
 });
 document.getElementById('btnAddTecnico').addEventListener('click', () => {
+    sincronizarPersonalDesdeDOM();
     configPersonal.tecnicos.push({ id: `tec_${Date.now()}`, nombre: '', clave: '', bahia: `Bahía ${configPersonal.tecnicos.length + 1}`, activo: true });
     renderizarListaPersonal();
 });
 document.addEventListener('click', (e) => {
-    if (e.target.dataset.delAse !== undefined) { configPersonal.asesores.splice(Number(e.target.dataset.delAse), 1); renderizarListaPersonal(); }
-    else if (e.target.dataset.delTec !== undefined) { configPersonal.tecnicos.splice(Number(e.target.dataset.delTec), 1); renderizarListaPersonal(); }
+    const delA = e.target.closest('[data-del-ase]');
+    if (delA) {
+        sincronizarPersonalDesdeDOM();
+        configPersonal.asesores.splice(Number(delA.dataset.delAse), 1);
+        renderizarListaPersonal();
+        return;
+    }
+    const delT = e.target.closest('[data-del-tec]');
+    if (delT) {
+        sincronizarPersonalDesdeDOM();
+        configPersonal.tecnicos.splice(Number(delT.dataset.delTec), 1);
+        renderizarListaPersonal();
+    }
 });
 
-document.getElementById('btnGuardarPersonal').addEventListener('click', async () => {
-    const asesores = [...document.querySelectorAll('.cfg-ase-nom')].map((el, i) => ({
-        id: configPersonal.asesores[i]?.id || `ase_${i}`,
-        nombre: el.value.trim(),
-        clave: (document.querySelectorAll('.cfg-ase-cla')[i]?.value || '').toUpperCase().trim(),
+const CLAVES_RESERVADAS = new Set(['MAIN', '0520', 'ADMIN', 'CITAS', 'CITASGAC', 'CITASGWM', 'ASESOR', 'REF', 'REFACCIONES', 'TECNICO']);
+
+async function guardarTodoPersonal(btnTrigger) {
+    sincronizarPersonalDesdeDOM();
+
+    const asesores = (configPersonal.asesores || []).map((a, i) => ({
+        id: a.id || `ase_${i}`,
+        nombre: String(a.nombre || '').trim(),
+        clave: String(a.clave || '').toUpperCase().trim(),
         activo: true
     })).filter(a => a.nombre && a.clave);
 
-    const tecnicos = [...document.querySelectorAll('.cfg-tec-nom')].map((el, i) => ({
-        id: configPersonal.tecnicos[i]?.id || `tec_${i}`,
-        nombre: el.value.trim(),
-        clave: (document.querySelectorAll('.cfg-tec-cla')[i]?.value || '').toUpperCase().trim(),
-        bahia: (document.querySelectorAll('.cfg-tec-bah')[i]?.value || 'Bahía 1').trim(),
+    const tecnicos = (configPersonal.tecnicos || []).map((t, i) => ({
+        id: t.id || `tec_${i}`,
+        nombre: String(t.nombre || '').trim(),
+        clave: String(t.clave || '').toUpperCase().trim(),
+        bahia: String(t.bahia || `Bahía ${i + 1}`).trim(),
         activo: true
     })).filter(t => t.nombre && t.clave);
 
-    await guardarConfigPersonal({
-        asesores,
-        tecnicos,
-        rangoIdealCitas: { min: Number(document.getElementById('inpMinCitas').value) || 4, max: Number(document.getElementById('inpMaxCitas').value) || 10 }
-    });
-    mostrarToast('✓ Personal y claves guardados', 'ok');
-});
+    const usadas = new Set();
+    for (const persona of [...asesores, ...tecnicos]) {
+        if (CLAVES_RESERVADAS.has(persona.clave)) {
+            window.Swal.fire('Clave reservada', `La clave "${persona.clave}" está reservada por el sistema. Usa una clave distinta para ${persona.nombre}.`, 'warning');
+            return;
+        }
+        if (usadas.has(persona.clave)) {
+            window.Swal.fire('Clave duplicada', `La clave "${persona.clave}" está repetida. Cada colaborador debe tener una clave única.`, 'warning');
+            return;
+        }
+        usadas.add(persona.clave);
+    }
+
+    const txtOrig = btnTrigger ? btnTrigger.textContent : '';
+    if (btnTrigger) { btnTrigger.disabled = true; btnTrigger.textContent = 'Guardando...'; }
+
+    try {
+        await guardarConfigPersonal({
+            asesores,
+            tecnicos,
+            rangoIdealCitas: {
+                min: Number(document.getElementById('inpMinCitas').value) || 4,
+                max: Number(document.getElementById('inpMaxCitas').value) || 10
+            }
+        });
+        mostrarToast('✓ Personal y claves guardados', 'ok');
+    } catch (err) {
+        console.error(err);
+        window.Swal.fire('Error', 'No se pudo guardar el personal en Firebase.', 'error');
+    } finally {
+        if (btnTrigger) { btnTrigger.disabled = false; btnTrigger.textContent = txtOrig; }
+    }
+}
+
+document.getElementById('btnGuardarPersonal')?.addEventListener('click', (e) => guardarTodoPersonal(e.currentTarget));
+document.getElementById('btnGuardarPersonalTec')?.addEventListener('click', (e) => guardarTodoPersonal(e.currentTarget));
 
 function abrirDetalleUnidad(c) {
     document.getElementById('duTitulo').textContent = `${c.marca} ${c.modelo} · ${c.placas || 'S/P'}`;
@@ -843,8 +931,24 @@ suscribirConfigPersonal((cfg) => {
     if (vistaActual === 'config') renderizarListaPersonal();
 });
 
-onSnapshot(collection(db, 'citas'), (snap) => { todasCitas = snap.docs.map(d => ({ id: d.id, ...d.data() })); programarRender(false); });
-onSnapshot(collection(db, 'kpi_taller'), (snap) => { todosKpiTaller = snap.docs.map(d => ({ id: d.id, ...d.data() })); programarRender(false); });
-onSnapshot(collection(db, 'ventas_perdidas'), (snap) => { todasVP = snap.docs.map(d => ({ id: d.id, ...d.data() })); programarRender(false); });
+onSnapshot(collection(db, 'citas'), (snap) => {
+    todasCitas = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    programarRender(false);
+}, (err) => {
+    console.error('Error escuchando citas:', err);
+    mostrarToast('Error de conexión con Firebase', 'err');
+});
+onSnapshot(collection(db, 'kpi_taller'), (snap) => {
+    todosKpiTaller = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    programarRender(false);
+}, (err) => {
+    console.error('Error escuchando KPI taller:', err);
+});
+onSnapshot(collection(db, 'ventas_perdidas'), (snap) => {
+    todasVP = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    programarRender(false);
+}, (err) => {
+    console.error('Error escuchando ventas perdidas:', err);
+});
 
 setTimeout(() => { if (!primerRenderListo) ejecutarRender(); }, 1200);

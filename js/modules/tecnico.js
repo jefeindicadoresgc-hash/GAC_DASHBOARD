@@ -3,7 +3,8 @@ import { db, collection, doc, updateDoc, setDoc, addDoc, onSnapshot } from '../c
 import {
     MOTIVOS_PAUSA, hoyISO, fmtDuracion, fmtMinutosCorto, escapeHTML,
     badgeMarcaHTML, badgeEstatusHTML, mostrarToast, inicializarDock,
-    suscribirConfigPersonal, clasificarGrupoServicio, abrirModal, cerrarModales
+    suscribirConfigPersonal, clasificarGrupoServicio, abrirModal, cerrarModales,
+    cerrarPausaAbierta
 } from '../core/dms-core.js';
 
 const dmsRol = localStorage.getItem('dms_rol');
@@ -209,17 +210,25 @@ function renderizarTerminadasHoy() {
 async function asegurarTecnico() {
     if (tecnicoActivo) return true;
     const lista = (configPersonal.tecnicos || []).filter(t => t.activo !== false);
+    if (!lista.length) {
+        mostrarToast('No hay técnicos configurados en Main.', 'err');
+        return false;
+    }
     const { value: sel } = await window.Swal.fire({
         title: '¿Quién realiza el trabajo?',
         input: 'select',
         inputOptions: Object.fromEntries(lista.map(t => [t.nombre, `${t.nombre} (${t.bahia || 'Taller'})`])),
         showCancelButton: true,
-        confirmButtonText: 'Seleccionar'
+        confirmButtonText: 'Seleccionar',
+        cancelButtonText: 'Cancelar'
     });
     if (!sel) return false;
+    const tecObj = lista.find(t => t.nombre === sel);
     tecnicoActivo = sel;
+    bahiaActiva = tecObj?.bahia || 'Bahía 1';
     selectTecnico.value = sel;
     localStorage.setItem('dms_usuario', sel);
+    localStorage.setItem('dms_bahia', bahiaActiva);
     actualizarSubtituloTecnico();
     return true;
 }
@@ -263,7 +272,7 @@ async function abrirModalValidacion(cita) {
 }
 
 document.getElementById('valInputVin').addEventListener('input', (e) => {
-    const val = e.target.value.toUpperCase().trim();
+    const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
     e.target.value = val;
     const btnOk = document.getElementById('btnConfirmarInicio');
     const errEl = document.getElementById('valErrorVin');
@@ -285,6 +294,14 @@ document.getElementById('valInputVin').addEventListener('input', (e) => {
     }
 });
 
+document.getElementById('valInputVin').addEventListener('keydown', (e) => {
+    const btnOk = document.getElementById('btnConfirmarInicio');
+    if (e.key === 'Enter' && !btnOk.disabled) {
+        e.preventDefault();
+        btnOk.click();
+    }
+});
+
 const cerrarVal = () => { cerrarModales(); citaEnValidacion = null; };
 document.getElementById('btnCancelarValidacion').addEventListener('click', cerrarVal);
 document.getElementById('btnCerrarValidacionX').addEventListener('click', cerrarVal);
@@ -299,26 +316,34 @@ document.querySelectorAll('.fondo-modal').forEach(m => {
 
 document.getElementById('btnConfirmarInicio').addEventListener('click', async () => {
     if (!citaEnValidacion) return;
-    const ahoraISO = new Date().toISOString();
-    const pausas = Array.isArray(citaEnValidacion.pausas) ? [...citaEnValidacion.pausas] : [];
-    if (pausas.length && !pausas[pausas.length - 1].finISO) {
-        const ult = pausas[pausas.length - 1];
-        ult.finISO = ahoraISO;
-        ult.duracionSeg = Math.max(0, Math.round((Date.now() - new Date(ult.inicioISO).getTime()) / 1000));
-    }
+    const btnOk = document.getElementById('btnConfirmarInicio');
+    const txtOrig = btnOk.textContent;
+    btnOk.disabled = true;
+    btnOk.textContent = 'Iniciando...';
+
+    const ahoraMs = Date.now();
+    const ahoraISO = new Date(ahoraMs).toISOString();
+    const pausas = cerrarPausaAbierta(citaEnValidacion.pausas, ahoraMs);
 
     const payload = {
         status: 'En Trabajo',
-        lastStartTime: Date.now(),
+        lastStartTime: ahoraMs,
         tecnicoNombre: tecnicoActivo || citaEnValidacion.tecnicoNombre || 'Técnico',
         bahia: bahiaActiva,
         pausas
     };
     if (!citaEnValidacion.horaInicioTaller) payload.horaInicioTaller = ahoraISO;
 
-    await updateDoc(doc(db, 'citas', citaEnValidacion.id), payload);
-    cerrarVal();
-    mostrarToast('▶ Cronómetro iniciado en vivo', 'ok');
+    try {
+        await updateDoc(doc(db, 'citas', citaEnValidacion.id), payload);
+        cerrarVal();
+        mostrarToast('▶ Cronómetro iniciado en vivo', 'ok');
+    } catch (err) {
+        console.error(err);
+        window.Swal.fire('Error', 'No se pudo iniciar el trabajo en Firebase.', 'error');
+        btnOk.disabled = false;
+        btnOk.textContent = txtOrig;
+    }
 });
 
 async function pausarTrabajoConMotivo(cita) {
@@ -327,7 +352,8 @@ async function pausarTrabajoConMotivo(cita) {
         input: 'select',
         inputOptions: Object.fromEntries(MOTIVOS_PAUSA.map(m => [m, m])),
         showCancelButton: true,
-        confirmButtonText: 'Pausar Trabajo'
+        confirmButtonText: 'Pausar Trabajo',
+        cancelButtonText: 'Cancelar'
     });
     if (!motivo) return;
 
@@ -341,13 +367,18 @@ async function pausarTrabajoConMotivo(cita) {
     if (motivo === 'Falta de refacción') nuevoStatus = 'Esperando Refacción';
     else if (motivo === 'Espera autorización del cliente') nuevoStatus = 'Esperando Autorización';
 
-    await updateDoc(doc(db, 'citas', cita.id), {
-        status: nuevoStatus,
-        tiempoAcumulado: acc + elapsed,
-        lastStartTime: 0,
-        pausas
-    });
-    mostrarToast(`⏸ Pausada (${nuevoStatus})`, 'ok');
+    try {
+        await updateDoc(doc(db, 'citas', cita.id), {
+            status: nuevoStatus,
+            tiempoAcumulado: acc + elapsed,
+            lastStartTime: 0,
+            pausas
+        });
+        mostrarToast(`⏸ Pausada (${nuevoStatus})`, 'ok');
+    } catch (err) {
+        console.error(err);
+        window.Swal.fire('Error', 'No se pudo pausar la orden en Firebase.', 'error');
+    }
 }
 
 function abrirChecklistCondicional(cita) {
@@ -367,10 +398,10 @@ function abrirChecklistCondicional(cita) {
             <strong style="color:var(--color-ok); font-size:0.82rem;">🟢 Inspección Multipuntos</strong>`;
         Object.entries(categorias).forEach(([cat, puntos]) => {
             html += `<div style="font-size:0.68rem; font-weight:800; color:var(--texto-secundario); margin:8px 0 4px; text-transform:uppercase;">${cat}</div>
-                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:7px;">`;
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:8px;">`;
             puntos.forEach(p => {
                 html += `<div>
-                    <label style="font-size:0.68rem; font-weight:700; display:block; margin-bottom:2px;">${p}</label>
+                    <label style="font-size:0.7rem; font-weight:700; display:block; margin-bottom:3px;">${p}</label>
                     <select data-cat="${cat}" data-nombre="${p}" class="semaforo-select punto-gral estado-verde">
                         <option value="Verde">🟢 Bien</option>
                         <option value="Amarillo">🟡 Atención</option>
@@ -384,20 +415,20 @@ function abrirChecklistCondicional(cita) {
         html += `<div class="form-grid" style="margin-top:10px;">
             <div>
                 <label style="font-size:0.68rem; font-weight:800; color:var(--texto-secundario);">FRENOS (mm) *</label>
-                <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin-top:4px;">
-                    <input type="number" inputmode="decimal" id="chkFDizq" class="dms-input req-freno" placeholder="DI" style="height:34px; padding:0 6px;">
-                    <input type="number" inputmode="decimal" id="chkFDder" class="dms-input req-freno" placeholder="DD" style="height:34px; padding:0 6px;">
-                    <input type="number" inputmode="decimal" id="chkFTizq" class="dms-input req-freno" placeholder="TI" style="height:34px; padding:0 6px;">
-                    <input type="number" inputmode="decimal" id="chkFTder" class="dms-input req-freno" placeholder="TD" style="height:34px; padding:0 6px;">
+                <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:4px;">
+                    <input type="number" inputmode="decimal" id="chkFDizq" class="dms-input req-freno" placeholder="DI" style="padding:0 6px; text-align:center;">
+                    <input type="number" inputmode="decimal" id="chkFDder" class="dms-input req-freno" placeholder="DD" style="padding:0 6px; text-align:center;">
+                    <input type="number" inputmode="decimal" id="chkFTizq" class="dms-input req-freno" placeholder="TI" style="padding:0 6px; text-align:center;">
+                    <input type="number" inputmode="decimal" id="chkFTder" class="dms-input req-freno" placeholder="TD" style="padding:0 6px; text-align:center;">
                 </div>
             </div>
             <div>
                 <label style="font-size:0.68rem; font-weight:800; color:var(--texto-secundario);">PRESIÓN LLANTAS (PSI) *</label>
-                <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin-top:4px;">
-                    <input type="number" inputmode="decimal" id="chkLDizq" class="dms-input req-llanta" placeholder="DI" style="height:34px; padding:0 6px;">
-                    <input type="number" inputmode="decimal" id="chkLDder" class="dms-input req-llanta" placeholder="DD" style="height:34px; padding:0 6px;">
-                    <input type="number" inputmode="decimal" id="chkLTizq" class="dms-input req-llanta" placeholder="TI" style="height:34px; padding:0 6px;">
-                    <input type="number" inputmode="decimal" id="chkLTder" class="dms-input req-llanta" placeholder="TD" style="height:34px; padding:0 6px;">
+                <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:4px;">
+                    <input type="number" inputmode="decimal" id="chkLDizq" class="dms-input req-llanta" placeholder="DI" style="padding:0 6px; text-align:center;">
+                    <input type="number" inputmode="decimal" id="chkLDder" class="dms-input req-llanta" placeholder="DD" style="padding:0 6px; text-align:center;">
+                    <input type="number" inputmode="decimal" id="chkLTizq" class="dms-input req-llanta" placeholder="TI" style="padding:0 6px; text-align:center;">
+                    <input type="number" inputmode="decimal" id="chkLTder" class="dms-input req-llanta" placeholder="TD" style="padding:0 6px; text-align:center;">
                 </div>
             </div>
         </div></div>`;
@@ -406,7 +437,7 @@ function abrirChecklistCondicional(cita) {
     if (etq.includes('🟡')) {
         html += `<div style="background:#fffdf5; border:1px solid #eed492; border-radius:12px; padding:11px 12px;">
             <strong style="color:#92400e; font-size:0.82rem;">🟡 Control de Calidad (Reparación)</strong>
-            <label style="display:flex; align-items:center; gap:8px; margin-top:7px; font-size:0.82rem; font-weight:600; cursor:pointer;">
+            <label style="display:flex; align-items:center; gap:10px; margin-top:8px; font-size:0.84rem; font-weight:600; cursor:pointer;">
                 <input type="checkbox" id="chkCalidadRep"> Confirmo que la reparación quedó verificada y lista. *
             </label>
         </div>`;
@@ -423,7 +454,7 @@ function abrirChecklistCondicional(cita) {
     }
 
     html += `<div style="background:var(--fondo-pagina); border:1px solid var(--borde-suave); border-radius:12px; padding:11px 12px;">
-        <label style="display:flex; align-items:center; gap:8px; font-weight:700; font-size:0.82rem; cursor:pointer; margin-bottom:8px;">
+        <label style="display:flex; align-items:center; gap:10px; font-weight:700; font-size:0.84rem; cursor:pointer; margin-bottom:8px;">
             <input type="checkbox" id="chkPedirPresupuesto"> 🛒 Solicitar Presupuesto a Refacciones
         </label>
         <div id="boxPresupuestoReq" class="oculto" style="margin-bottom:8px;">
@@ -472,13 +503,14 @@ document.getElementById('btnGuardarInspeccion').addEventListener('click', async 
     const notasPres = document.getElementById('txtRefaccionesPedido').value.trim();
     if (pidePres && !notasPres) return window.Swal.fire('Faltan piezas', 'Describe qué piezas requiere cotizar.', 'warning');
 
+    const ahoraMs = Date.now();
+    const ahoraISO = new Date(ahoraMs).toISOString();
     const acc = Number(citaEnProcesoCierre.tiempoAcumulado) || 0;
     const start = Number(citaEnProcesoCierre.lastStartTime) || 0;
-    const extra = (citaEnProcesoCierre.status === 'En Trabajo' && start > 0) ? Math.max(0, Math.floor((Date.now() - start) / 1000)) : 0;
+    const extra = (citaEnProcesoCierre.status === 'En Trabajo' && start > 0) ? Math.max(0, Math.floor((ahoraMs - start) / 1000)) : 0;
     const tiempoFinal = acc + extra;
-    const ahoraISO = new Date().toISOString();
     const tecnicoFinal = tecnicoActivo || citaEnProcesoCierre.tecnicoNombre || 'Técnico';
-    const pausas = Array.isArray(citaEnProcesoCierre.pausas) ? [...citaEnProcesoCierre.pausas] : [];
+    const pausas = cerrarPausaAbierta(citaEnProcesoCierre.pausas, ahoraMs);
     const tiempoPausas = pausas.reduce((s, p) => s + (Number(p.duracionSeg) || 0), 0);
 
     const dataCierre = {
@@ -516,7 +548,8 @@ document.getElementById('btnGuardarInspeccion').addEventListener('click', async 
             tiempoAcumulado: tiempoFinal,
             lastStartTime: 0,
             horaFinTaller: ahoraISO,
-            tecnicoNombre: tecnicoFinal
+            tecnicoNombre: tecnicoFinal,
+            pausas
         });
 
         await setDoc(doc(db, 'kpi_taller', citaEnProcesoCierre.id), {
@@ -569,5 +602,16 @@ document.getElementById('btnGuardarInspeccion').addEventListener('click', async 
 });
 
 suscribirConfigPersonal((cfg) => { configPersonal = cfg; poblarTecnicos(); });
-onSnapshot(collection(db, 'citas'), (snap) => { todasCitas = snap.docs.map(d => ({ id: d.id, ...d.data() })); renderizarBahia(); });
-onSnapshot(collection(db, 'kpi_taller'), (snap) => { kpiHoyArr = snap.docs.map(d => ({ id: d.id, ...d.data() })); renderizarTerminadasHoy(); });
+onSnapshot(collection(db, 'citas'), (snap) => {
+    todasCitas = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderizarBahia();
+}, (err) => {
+    console.error('Error escuchando citas:', err);
+    mostrarToast('Error de conexión con Firebase', 'err');
+});
+onSnapshot(collection(db, 'kpi_taller'), (snap) => {
+    kpiHoyArr = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderizarTerminadasHoy();
+}, (err) => {
+    console.error('Error escuchando KPI taller:', err);
+});

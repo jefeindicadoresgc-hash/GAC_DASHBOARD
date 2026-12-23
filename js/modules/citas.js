@@ -3,7 +3,8 @@ import { db, collection, addDoc, doc, updateDoc, onSnapshot } from '../core/fire
 import { catalogoServicios, obtenerPrecioServicio } from '../core/catalogo.js';
 import {
     hoyISO, proximoDiaLaboralISO, horariosParaFecha, diffDiasCalendario, escapeHTML, mxnFormat,
-    fmtFechaCorta, badgeMarcaHTML, badgeEstatusHTML, mostrarToast, inicializarDock
+    fmtFechaCorta, badgeMarcaHTML, badgeEstatusHTML, mostrarToast, inicializarDock,
+    parseISOFecha, sanitizarTelefono, construirUrlWhatsApp
 } from '../core/dms-core.js';
 
 const dmsRol = localStorage.getItem('dms_rol');
@@ -149,14 +150,30 @@ function poblarHorasDisponibles(dateStr) {
     });
 }
 
-const fpCita = window.flatpickr('#fechaCita', {
+function initDatePicker(selector, opts = {}) {
+    const el = document.querySelector(selector);
+    if (!el) return { setDate: () => {}, clear: () => {} };
+    if (typeof window.flatpickr === 'function') {
+        return window.flatpickr(el, opts);
+    }
+    el.type = 'date';
+    if (opts.minDate === 'today') el.min = hoyISO();
+    if (opts.defaultDate) el.value = opts.defaultDate;
+    el.addEventListener('change', () => opts.onChange?.([], el.value));
+    return {
+        setDate: (val) => { el.value = val || ''; },
+        clear: () => { el.value = ''; }
+    };
+}
+
+const fpCita = initDatePicker('#fechaCita', {
     locale: 'es',
     minDate: 'today',
     disable: [(date) => date.getDay() === 0],
     onChange: (_, dateStr) => poblarHorasDisponibles(dateStr)
 });
 
-const fpAgenda = window.flatpickr('#filtroAgendaFecha', {
+const fpAgenda = initDatePicker('#filtroAgendaFecha', {
     locale: 'es',
     defaultDate: hoyISO(),
     onChange: (_, dateStr) => {
@@ -165,7 +182,7 @@ const fpAgenda = window.flatpickr('#filtroAgendaFecha', {
     }
 });
 
-window.flatpickr('#prepFechaManual', {
+initDatePicker('#prepFechaManual', {
     locale: 'es',
     onChange: (_, dateStr) => {
         if (!dateStr) return;
@@ -175,6 +192,32 @@ window.flatpickr('#prepFechaManual', {
         renderizarPrepickingTabla();
     }
 });
+
+// Contador en vivo de 17 caracteres de VIN y sanitización de teléfonos en móvil
+const inpVinCita = document.getElementById('vin');
+const lblVinCount = document.getElementById('vinContador');
+if (inpVinCita) {
+    inpVinCita.addEventListener('input', () => {
+        const limpio = inpVinCita.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 17);
+        if (inpVinCita.value !== limpio) inpVinCita.value = limpio;
+        if (lblVinCount) {
+            lblVinCount.textContent = `${limpio.length}/17`;
+            lblVinCount.style.color = limpio.length === 17 ? 'var(--color-ok)' : 'var(--texto-secundario)';
+        }
+    });
+}
+['telefono', 'telefonoAlt'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', () => {
+        const limpio = sanitizarTelefono(el.value);
+        if (el.value !== limpio) el.value = limpio;
+    });
+});
+
+let ultimaAccionSubmit = 'btnGuardarPDF';
+document.getElementById('btnGuardarPDF')?.addEventListener('click', () => { ultimaAccionSubmit = 'btnGuardarPDF'; });
+document.getElementById('btnGuardarWA')?.addEventListener('click', () => { ultimaAccionSubmit = 'btnGuardarWA'; });
 
 document.getElementById('btnAgendaHoy')?.addEventListener('click', () => {
     fechaAgendaActiva = hoyISO();
@@ -220,9 +263,19 @@ document.getElementById('citaForm').addEventListener('submit', async (e) => {
         return window.Swal.fire('Falta tipo de servicio', 'Marca al menos un tipo de servicio.', 'warning');
     }
 
-    const actionId = e.submitter?.id || 'btnGuardarPDF';
-    const vin = document.getElementById('vin').value.toUpperCase().trim();
     const fechaSel = document.getElementById('fechaCita').value;
+    const dtSel = parseISOFecha(fechaSel);
+    if (!dtSel || dtSel.getDay() === 0) {
+        return window.Swal.fire('Día no laboral', 'Los domingos el taller permanece cerrado. Selecciona una fecha de Lunes a Sábado.', 'warning');
+    }
+
+    const horaSel = document.getElementById('horaCita').value;
+    if (!horaSel) {
+        return window.Swal.fire('Falta horario', 'Selecciona una hora disponible para la cita.', 'warning');
+    }
+
+    const actionId = e.submitter?.id || ultimaAccionSubmit || 'btnGuardarPDF';
+    const vin = document.getElementById('vin').value.toUpperCase().trim();
 
     const dup = todasLasCitas.find(c =>
         c.vin === vin &&
@@ -246,10 +299,38 @@ document.getElementById('citaForm').addEventListener('submit', async (e) => {
     await ejecutarGuardado(actionId);
 });
 
+async function exportarElementoPDFOffscreen(elOriginal, opts) {
+    if (typeof window.html2pdf !== 'function') {
+        window.print();
+        return;
+    }
+    const wrapper = document.createElement('div');
+    wrapper.style.position = 'fixed';
+    wrapper.style.left = '-9999px';
+    wrapper.style.top = '0';
+    wrapper.style.background = '#ffffff';
+    wrapper.style.zIndex = '-1';
+    const clon = elOriginal.cloneNode(true);
+    clon.style.display = 'block';
+    wrapper.appendChild(clon);
+    document.body.appendChild(wrapper);
+    try {
+        await window.html2pdf().set({
+            ...opts,
+            html2canvas: { scale: 2, useCORS: true, scrollX: 0, scrollY: 0, windowWidth: opts.windowWidth || 820 }
+        }).from(clon).save();
+    } finally {
+        if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+    }
+}
+
 async function ejecutarGuardado(actionId) {
-    const btn = document.getElementById(actionId);
+    const btnPDF = document.getElementById('btnGuardarPDF');
+    const btnWA = document.getElementById('btnGuardarWA');
+    const btn = document.getElementById(actionId) || btnPDF;
     const txtOrig = btn.textContent;
-    btn.disabled = true;
+    btnPDF.disabled = true;
+    btnWA.disabled = true;
     btn.textContent = 'Guardando...';
 
     const marca = selectMarcaCita.value;
@@ -258,8 +339,8 @@ async function ejecutarGuardado(actionId) {
     const cliente = document.getElementById('nombreCliente').value.trim();
     const vin = document.getElementById('vin').value.toUpperCase().trim();
     const placas = document.getElementById('placasCita').value.toUpperCase().trim();
-    const telefono = document.getElementById('telefono').value.trim();
-    const telefonoAlt = document.getElementById('telefonoAlt').value.trim();
+    const telefono = sanitizarTelefono(document.getElementById('telefono').value);
+    const telefonoAlt = sanitizarTelefono(document.getElementById('telefonoAlt').value);
     const fecha = document.getElementById('fechaCita').value;
     const hora = document.getElementById('horaCita').value;
     const metodoPago = document.getElementById('metodoPago').value;
@@ -311,13 +392,24 @@ async function ejecutarGuardado(actionId) {
 
         if (actionId === 'btnGuardarWA') {
             const costoTxt = precioBase > 0 ? `${mxnFormat.format(precioBase)} MXN` : 'Por definir en revisión';
-            const msg = `Hola ${cliente}, confirmamos tu cita de servicio en *${marca} Coatzacoalcos*:%0A` +
-                `🚗 Vehículo: ${modelo}%0A` +
-                `🔧 Servicio: ${nuevaCita.detalle}%0A` +
-                `📅 Fecha: ${fecha} a las ${hora} hrs%0A` +
-                `💰 Estimado: ${costoTxt}%0A` +
+            const msg = `Hola ${cliente}, confirmamos tu cita de servicio en *${marca} Coatzacoalcos*:\n` +
+                `🚗 Vehículo: ${modelo}\n` +
+                `🔧 Servicio: ${nuevaCita.detalle}\n` +
+                `📅 Fecha: ${fecha} a las ${hora} hrs\n` +
+                `💰 Estimado: ${costoTxt}\n` +
                 `¡Te esperamos!`;
-            window.open(`https://wa.me/52${telefono}?text=${msg}`, '_blank');
+            const urlWa = construirUrlWhatsApp(telefono, msg);
+            const win = urlWa ? window.open(urlWa, '_blank', 'noopener') : null;
+            if (urlWa && !win) {
+                await window.Swal.fire({
+                    title: 'Cita guardada',
+                    text: 'Tu navegador bloqueó la ventana emergente. Toca el botón para abrir WhatsApp:',
+                    icon: 'success',
+                    confirmButtonText: '💬 Abrir WhatsApp',
+                    showCancelButton: true,
+                    cancelButtonText: 'Cerrar'
+                }).then(r => { if (r.isConfirmed) window.location.href = urlWa; });
+            }
         } else if (typeof window.html2pdf === 'function') {
             document.getElementById('tkMarca').textContent = `${marca} COATZACOALCOS`;
             document.getElementById('tkCliente').textContent = cliente;
@@ -329,12 +421,17 @@ async function ejecutarGuardado(actionId) {
             document.getElementById('tkHora').textContent = hora;
             document.getElementById('tkCosto').textContent = precioBase > 0 ? `${mxnFormat.format(precioBase)} MXN` : 'Por definir';
             const el = document.getElementById('ticketImpresion');
-            el.style.display = 'block';
-            await window.html2pdf().set({ margin: 0.4, filename: `Cita_${marca}_${cliente.replace(/\s+/g, '_')}.pdf` }).from(el).save();
-            el.style.display = 'none';
+            await exportarElementoPDFOffscreen(el, {
+                margin: 0.4,
+                filename: `Cita_${marca}_${cliente.replace(/[^a-zA-Z0-9_-]+/g, '_')}.pdf`,
+                windowWidth: 680
+            });
         }
 
         document.getElementById('citaForm').reset();
+        if (lblVinCount) { lblVinCount.textContent = '0/17'; lblVinCount.style.color = 'var(--texto-secundario)'; }
+        document.getElementById('boxFacturacion').classList.add('oculto');
+        document.getElementById('datosFacturacion').required = false;
         selectMarcaCita.value = marca;
         poblarCatalogoMarca(marca);
         fpCita.clear();
@@ -343,7 +440,8 @@ async function ejecutarGuardado(actionId) {
         console.error(err);
         window.Swal.fire('Error', 'No se pudo guardar la cita en Firebase.', 'error');
     } finally {
-        btn.disabled = false;
+        btnPDF.disabled = false;
+        btnWA.disabled = false;
         btn.textContent = txtOrig;
     }
 }
@@ -413,15 +511,17 @@ function renderizarAgendaDerecha() {
         const refTag = c.refaccionesStatus === 'Confirmada'
             ? '<span class="dms-badge st-terminado">✓ Ref. OK</span>'
             : (c.refaccionesStatus === 'Rechazada' ? '<span class="dms-badge st-noshow">✕ Falta pieza</span>' : '');
+        const telLimpio = sanitizarTelefono(c.telefono);
+        const urlWa = construirUrlWhatsApp(telLimpio);
         return `<div class="agenda-card">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px; flex-wrap:wrap;">
                 <strong>${escapeHTML(c.hora || 'S/H')} · ${escapeHTML(c.nombreCliente || '')}</strong>
                 <div style="display:flex; gap:4px; align-items:center;">${badgeMarcaHTML(c.marca)} ${badgeEstatusHTML(c.status)}</div>
             </div>
             <div style="color:var(--texto-secundario);">${escapeHTML(c.modelo || '')} · ${etq} ${escapeHTML(det)}</div>
-            ${c.telefono ? `<div style="display:flex; gap:6px; margin-top:7px;">
-                <a class="btn-pildora btn-sm" href="tel:${encodeURIComponent(c.telefono)}">📞 Llamar</a>
-                <a class="btn-wa btn-sm" target="_blank" href="https://wa.me/52${encodeURIComponent(c.telefono)}">💬 WhatsApp</a>
+            ${telLimpio ? `<div style="display:flex; gap:6px; margin-top:7px; flex-wrap:wrap;">
+                <a class="btn-pildora btn-sm" href="tel:${encodeURIComponent(telLimpio)}">📞 Llamar</a>
+                <a class="btn-wa btn-sm" target="_blank" rel="noopener" href="${urlWa}">💬 WhatsApp</a>
             </div>` : ''}
             ${refTag ? `<div style="margin-top:6px;">${refTag} ${c.refaccionesFaltante ? `<span style="color:var(--color-error); font-size:0.7rem;">${escapeHTML(c.refaccionesFaltante)}</span>` : ''}</div>` : ''}
         </div>`;
@@ -479,7 +579,9 @@ function renderizarRescateYPorCitar() {
     const nsBox = document.getElementById('listaNoShowPanel');
     nsBox.innerHTML = nsArr.length === 0
         ? '<p style="font-size:0.8rem; color:var(--color-ok); font-weight:700; padding:10px 0;">✓ Sin clientes No Show pendientes.</p>'
-        : nsArr.map(c => `<div class="agenda-card" style="border-left:4px solid var(--color-error);">
+        : nsArr.map(c => {
+            const tel = sanitizarTelefono(c.telefono);
+            return `<div class="agenda-card" style="border-left:4px solid var(--color-error);">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                 <strong style="color:var(--color-error);">Faltó el ${escapeHTML(c.fecha)}</strong>
                 ${badgeMarcaHTML(c.marca)}
@@ -487,16 +589,19 @@ function renderizarRescateYPorCitar() {
             <div><strong>${escapeHTML(c.nombreCliente)}</strong> · ${escapeHTML(c.modelo)}</div>
             <div style="font-size:0.72rem; color:var(--texto-secundario); margin:2px 0;">Motivo: ${escapeHTML(c.motivoNoShow || 'No especificado')}</div>
             <div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
-                <a class="btn-pildora btn-sm" href="tel:${encodeURIComponent(c.telefono || '')}">📞 Llamar</a>
-                <a class="btn-wa btn-sm" target="_blank" href="https://wa.me/52${encodeURIComponent(c.telefono || '')}">💬 WhatsApp</a>
+                ${tel ? `<a class="btn-pildora btn-sm" href="tel:${encodeURIComponent(tel)}">📞 Llamar</a>
+                <a class="btn-wa btn-sm" target="_blank" rel="noopener" href="${construirUrlWhatsApp(tel)}">💬 WhatsApp</a>` : ''}
                 <button type="button" class="btn-oscuro btn-sm btn-reagendar-ns" data-id="${c.id}" style="flex:1;">📅 Reagendar</button>
             </div>
-        </div>`).join('');
+        </div>`;
+        }).join('');
 
     const plBox = document.getElementById('listaPiezaLlegoPanel');
     plBox.innerHTML = plArr.length === 0
         ? '<p style="font-size:0.8rem; color:var(--texto-secundario); padding:10px 0;">No hay órdenes en espera de cita por llegada de pieza.</p>'
-        : plArr.map(c => `<div class="agenda-card" style="border-left:4px solid var(--color-ok);">
+        : plArr.map(c => {
+            const tel = sanitizarTelefono(c.telefono);
+            return `<div class="agenda-card" style="border-left:4px solid var(--color-ok);">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                 <strong>${escapeHTML(c.numeroOrden || 'Sin OS')} · ${escapeHTML(c.nombreCliente)}</strong>
                 ${badgeMarcaHTML(c.marca)}
@@ -504,11 +609,12 @@ function renderizarRescateYPorCitar() {
             <div>${escapeHTML(c.modelo)} · Placas: <strong>${escapeHTML(c.placas || 'S/P')}</strong></div>
             <div style="font-size:0.72rem; color:var(--color-ok); font-weight:700; margin-top:2px;">📦 Pieza: ${escapeHTML(c.notasRefacciones || c.detalle || 'Lista')}</div>
             <div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
-                <a class="btn-pildora btn-sm" href="tel:${encodeURIComponent(c.telefono || '')}">📞 Llamar</a>
-                <a class="btn-wa btn-sm" target="_blank" href="https://wa.me/52${encodeURIComponent(c.telefono || '')}">💬 Avisar</a>
+                ${tel ? `<a class="btn-pildora btn-sm" href="tel:${encodeURIComponent(tel)}">📞 Llamar</a>
+                <a class="btn-wa btn-sm" target="_blank" rel="noopener" href="${construirUrlWhatsApp(tel)}">💬 Avisar</a>` : ''}
                 <button type="button" class="btn-oscuro btn-sm btn-citar-pieza" data-id="${c.id}" style="flex:1;">📅 Citar Regreso</button>
             </div>
-        </div>`).join('');
+        </div>`;
+        }).join('');
 
     document.querySelectorAll('.btn-reagendar-ns').forEach(btn => btn.addEventListener('click', () => reagendarRegistro(btn.dataset.id, true)));
     document.querySelectorAll('.btn-citar-pieza').forEach(btn => btn.addEventListener('click', () => reagendarRegistro(btn.dataset.id, false)));
@@ -516,21 +622,54 @@ function renderizarRescateYPorCitar() {
 
 async function reagendarRegistro(docId, esRescateNoShow) {
     const prox = proximoDiaLaboralISO();
+    const poblarSwalHoras = (fechaStr, selEl) => {
+        if (!selEl) return;
+        const slots = horariosParaFecha(fechaStr);
+        if (!slots.length) {
+            selEl.innerHTML = '<option value="">Domingo cerrado</option>';
+            return;
+        }
+        const ocupadas = new Set(
+            todasLasCitas
+                .filter(c => c.id !== docId && c.fecha === fechaStr && c.status !== 'No Show' && c.status !== 'Cancelada')
+                .map(c => c.hora)
+        );
+        const ahora = new Date();
+        const esHoy = fechaStr === hoyISO();
+        const horaActual = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
+        selEl.innerHTML = slots.map(h => {
+            const pasada = esHoy && h <= horaActual;
+            const ocupada = ocupadas.has(h);
+            const dis = (pasada || ocupada) ? 'disabled' : '';
+            const tag = pasada ? ' — Pasada' : (ocupada ? ' — Ocupado' : ' — Disponible');
+            return `<option value="${h}" ${dis}>${h}${tag}</option>`;
+        }).join('');
+        const firstAvail = [...selEl.options].find(o => !o.disabled);
+        if (firstAvail) selEl.value = firstAvail.value;
+    };
+
     const { value: res } = await window.Swal.fire({
         title: esRescateNoShow ? 'Reagendar Cliente (Rescate)' : 'Programar Regreso (Pieza Llegó)',
         html: `
             <input type="date" id="sw-f" class="swal2-input" value="${prox}" min="${hoyISO()}">
-            <select id="sw-h" class="swal2-input">
-                ${horariosParaFecha(prox).map(h => `<option value="${h}">${h}</option>`).join('')}
-            </select>`,
+            <select id="sw-h" class="swal2-input"></select>`,
         showCancelButton: true,
         confirmButtonText: 'Confirmar Fecha',
+        cancelButtonText: 'Cancelar',
+        didOpen: () => {
+            const fEl = document.getElementById('sw-f');
+            const hEl = document.getElementById('sw-h');
+            poblarSwalHoras(fEl.value, hEl);
+            fEl.addEventListener('change', () => poblarSwalHoras(fEl.value, hEl));
+        },
         preConfirm: () => {
             const f = document.getElementById('sw-f').value;
-            const h = document.getElementById('sw-h').value;
+            const hEl = document.getElementById('sw-h');
+            const h = hEl.value;
             if (!f) return window.Swal.showValidationMessage('Selecciona una fecha');
-            const [y, m, d] = f.split('-').map(Number);
-            if (new Date(y, m - 1, d).getDay() === 0) return window.Swal.showValidationMessage('Domingos cerrado');
+            const dt = parseISOFecha(f);
+            if (!dt || dt.getDay() === 0) return window.Swal.showValidationMessage('Domingos cerrado');
+            if (!h || hEl.options[hEl.selectedIndex]?.disabled) return window.Swal.showValidationMessage('Selecciona una hora disponible');
             return { fecha: f, hora: h };
         }
     });
@@ -540,8 +679,13 @@ async function reagendarRegistro(docId, esRescateNoShow) {
         ? { fecha: res.fecha, hora: res.hora, status: 'Agendada', reagendado: true, tuvoNoShow: true, fechaReagendo: res.fecha }
         : { fecha: res.fecha, hora: res.hora, status: 'Agendada', regresoPorPieza: true };
 
-    await updateDoc(doc(db, 'citas', docId), payload);
-    mostrarToast('✓ Cita reprogramada correctamente', 'ok');
+    try {
+        await updateDoc(doc(db, 'citas', docId), payload);
+        mostrarToast('✓ Cita reprogramada correctamente', 'ok');
+    } catch (err) {
+        console.error(err);
+        window.Swal.fire('Error', 'No se pudo reprogramar la cita en Firebase.', 'error');
+    }
 }
 
 async function descargarPrepickingPDF() {
@@ -550,7 +694,8 @@ async function descargarPrepickingPDF() {
         input: 'date',
         inputValue: proximoDiaLaboralISO(),
         showCancelButton: true,
-        confirmButtonText: 'Generar PDF'
+        confirmButtonText: 'Generar PDF',
+        cancelButtonText: 'Cancelar'
     });
     if (!fechaElegida) return;
 
@@ -577,13 +722,17 @@ async function descargarPrepickingPDF() {
         }).join('');
 
     const box = document.getElementById('prepickingPlantilla');
-    box.style.display = 'block';
-    if (typeof window.html2pdf === 'function') {
-        await window.html2pdf().set({ margin: 0.4, filename: `Prepicking_${fechaElegida}.pdf`, jsPDF: { orientation: 'landscape' } }).from(box).save();
-    } else {
-        window.print();
+    try {
+        await exportarElementoPDFOffscreen(box, {
+            margin: 0.4,
+            filename: `Prepicking_${fechaElegida}.pdf`,
+            jsPDF: { orientation: 'landscape' },
+            windowWidth: 1000
+        });
+    } catch (err) {
+        console.error(err);
+        mostrarToast('No se pudo generar el PDF', 'err');
     }
-    box.style.display = 'none';
 }
 
 ['btnPrepickingPDF', 'btnImprimirPrepDock', 'btnMobPrepPDF'].forEach(id => {

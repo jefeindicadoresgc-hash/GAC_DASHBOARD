@@ -3,6 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#f5f3ec">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="../manifest.json">
     <title>Área Técnica · Inicio y Fin — DMS GAC &amp; GWM</title>
     <link rel="stylesheet" href="../css/dms.css">
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -37,13 +41,13 @@
                 <div class="dms-subtitulo" id="subTecnicoTop">Tiempo real · Táctil para teléfono o tablet</div>
             </div>
             <div class="dms-controles">
-                <select id="selectTecnicoActivo" class="dms-select dms-select-inline" aria-label="Seleccionar Técnico"></select>
+                <select id="selectTecnicoActivo" class="dms-select dms-select-inline" style="flex:1;" aria-label="Seleccionar Técnico"></select>
                 <div class="marca-switch" id="tecMarcaSwitch">
                     <button type="button" data-marca="GLOBAL" class="activo-global">Global</button>
                     <button type="button" data-marca="GAC">GAC</button>
                     <button type="button" data-marca="GWM">GWM</button>
                 </div>
-                <button type="button" class="btn-pildora btn-sm" onclick="localStorage.clear(); location.href='../index.html'">Salir</button>
+                <button type="button" class="btn-pildora btn-sm" style="color:var(--color-error);" onclick="localStorage.clear(); location.href='../index.html'">Salir</button>
             </div>
         </header>
 
@@ -130,11 +134,11 @@
             </div>
 
             <div id="boxVinValidacion" style="background:var(--fondo-pagina); border:2px dashed var(--borde-suave); border-radius:12px; padding:12px; text-align:center; margin-bottom:14px;">
-                <div style="font-size:0.76rem; font-weight:700; margin-bottom:8px;">
+                <div style="font-size:0.78rem; font-weight:700; margin-bottom:8px;">
                     Confirma los <span style="color:var(--color-error);">últimos 4 dígitos del VIN</span>:
                 </div>
-                <input type="text" id="valInputVin" maxlength="4" class="portal-input" style="width:165px; margin:0 auto; height:44px;" autocomplete="off">
-                <div id="valErrorVin" style="color:var(--color-error); font-size:0.73rem; font-weight:700; margin-top:5px; display:none;">Últimos 4 dígitos del VIN incorrectos</div>
+                <input type="text" id="valInputVin" maxlength="4" autocapitalize="characters" enterkeyhint="go" class="portal-input" style="width:185px; margin:0 auto; height:48px;" autocomplete="off">
+                <div id="valErrorVin" style="color:var(--color-error); font-size:0.75rem; font-weight:700; margin-top:6px; display:none;">Últimos 4 dígitos del VIN incorrectos</div>
             </div>
 
             <div style="display:flex; justify-content:flex-end; gap:8px;">

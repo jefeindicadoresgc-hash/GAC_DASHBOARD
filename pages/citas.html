@@ -3,6 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#f5f3ec">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="../manifest.json">
     <title>Citas BDC — DMS GAC &amp; GWM</title>
     <link rel="stylesheet" href="../css/dms.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
@@ -55,8 +59,10 @@
                     <button type="button" data-marca="GAC">GAC</button>
                     <button type="button" data-marca="GWM">GWM</button>
                 </div>
-                <button type="button" class="btn-pildora btn-sm" id="btnPrepickingPDF">🖨️ Pre-picking</button>
-                <button type="button" class="btn-pildora btn-sm" onclick="localStorage.clear(); location.href='../index.html'">Salir</button>
+                <div class="main-ctrl-grupo">
+                    <button type="button" class="btn-pildora btn-sm" id="btnPrepickingPDF">🖨️ Pre-picking</button>
+                    <button type="button" class="btn-pildora btn-sm" style="color:var(--color-error);" onclick="localStorage.clear(); location.href='../index.html'">Salir</button>
+                </div>
             </div>
         </header>
 
@@ -124,16 +130,16 @@
 
                     <div class="form-group full-width">
                         <label for="nombreCliente">Nombre Completo del Cliente *</label>
-                        <input type="text" id="nombreCliente" class="dms-input" placeholder="Ej. Juan Pérez López" required>
+                        <input type="text" id="nombreCliente" class="dms-input" autocomplete="name" placeholder="Ej. Juan Pérez López" required>
                     </div>
 
                     <div class="form-group">
-                        <label for="vin">VIN (17 caracteres) *</label>
-                        <input type="text" id="vin" class="dms-input" minlength="17" maxlength="17" pattern=".{17,17}" required style="text-transform:uppercase;" placeholder="17 dígitos">
+                        <label for="vin" style="display:flex; justify-content:space-between;"><span>VIN (17 caracteres) *</span><span id="vinContador">0/17</span></label>
+                        <input type="text" id="vin" class="dms-input" minlength="17" maxlength="17" pattern="[A-Za-z0-9]{17}" autocapitalize="characters" autocomplete="off" required style="text-transform:uppercase;" placeholder="17 dígitos">
                     </div>
                     <div class="form-group">
                         <label for="placasCita">Placas (Opcional)</label>
-                        <input type="text" id="placasCita" class="dms-input" style="text-transform:uppercase;" placeholder="Ej. YXX-123-A">
+                        <input type="text" id="placasCita" class="dms-input" autocapitalize="characters" style="text-transform:uppercase;" placeholder="Ej. YXX-123-A">
                     </div>
 
                     <div class="form-group">

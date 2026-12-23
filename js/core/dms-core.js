@@ -288,7 +288,7 @@ export async function guardarConfigPersonal(cfg) {
     await setDoc(doc(db, 'dms_config', 'personal'), cfg, { merge: true });
 }
 
-export async function generarFolioOrdenSiguiente(marca = 'GAC') {
+export async function previsualizarFolioOrdenSiguiente(marca = 'GAC') {
     const prefijo = String(marca || 'GAC').toUpperCase() === 'GWM' ? 'GWM' : 'GAC';
     const anio = String(new Date().getFullYear()).slice(-2);
     try {
@@ -296,11 +296,83 @@ export async function generarFolioOrdenSiguiente(marca = 'GAC') {
         const snap = await getDoc(refCfg);
         const actual = snap.exists() ? (Number(snap.data()[prefijo]) || 1000) : 1000;
         const siguiente = actual + 1;
-        await setDoc(refCfg, { [prefijo]: siguiente }, { merge: true });
         return `${prefijo}-${anio}-${String(siguiente).padStart(4, '0')}`;
     } catch {
         return `${prefijo}-${anio}-${String(Math.floor(1000 + Math.random() * 8999))}`;
     }
+}
+
+export async function confirmarConsecutivoFolio(marca = 'GAC', folioUsado = '') {
+    const prefijo = String(marca || 'GAC').toUpperCase() === 'GWM' ? 'GWM' : 'GAC';
+    const match = String(folioUsado || '').trim().toUpperCase().match(new RegExp(`^${prefijo}-\\d{2}-(\\d+)$`));
+    if (!match) return;
+    const numeroUsado = Number(match[1]);
+    if (!Number.isFinite(numeroUsado)) return;
+    try {
+        const refCfg = doc(db, 'dms_config', 'consecutivos');
+        const snap = await getDoc(refCfg);
+        const actual = snap.exists() ? (Number(snap.data()[prefijo]) || 1000) : 1000;
+        if (numeroUsado > actual) {
+            await setDoc(refCfg, { [prefijo]: numeroUsado }, { merge: true });
+        }
+    } catch (err) {
+        console.warn('No se pudo actualizar consecutivo:', err);
+    }
+}
+
+export async function generarFolioOrdenSiguiente(marca = 'GAC') {
+    const folio = await previsualizarFolioOrdenSiguiente(marca);
+    await confirmarConsecutivoFolio(marca, folio);
+    return folio;
+}
+
+export function construirPatchCambioEstatus(cita, nuevoStatus) {
+    const ahoraMs = Date.now();
+    const ahoraISO = new Date(ahoraMs).toISOString();
+    const patch = {
+        status: nuevoStatus,
+        ultimaActualizacion: ahoraISO
+    };
+
+    if (!cita) return patch;
+
+    const estabaCorriendo = cita.status === 'En Trabajo';
+    const acc = Number(cita.tiempoAcumulado) || 0;
+    const start = Number(cita.lastStartTime) || 0;
+
+    if (estabaCorriendo && nuevoStatus !== 'En Trabajo') {
+        const extra = start > 0 ? Math.max(0, Math.floor((ahoraMs - start) / 1000)) : 0;
+        patch.tiempoAcumulado = acc + extra;
+        patch.lastStartTime = 0;
+    } else if (!estabaCorriendo && nuevoStatus === 'En Trabajo') {
+        patch.lastStartTime = ahoraMs;
+        if (!cita.horaInicioTaller) patch.horaInicioTaller = ahoraISO;
+    }
+
+    return patch;
+}
+
+export function cerrarPausaAbierta(pausasOriginal = [], ahoraMs = Date.now()) {
+    const ahoraISO = new Date(ahoraMs).toISOString();
+    const pausas = Array.isArray(pausasOriginal) ? pausasOriginal.map(p => ({ ...p })) : [];
+    if (pausas.length && !pausas[pausas.length - 1].finISO) {
+        const ult = pausas[pausas.length - 1];
+        ult.finISO = ahoraISO;
+        const inicioMs = ult.inicioISO ? new Date(ult.inicioISO).getTime() : ahoraMs;
+        ult.duracionSeg = Number.isFinite(inicioMs) ? Math.max(0, Math.round((ahoraMs - inicioMs) / 1000)) : 0;
+    }
+    return pausas;
+}
+
+export function sanitizarTelefono(tel = '') {
+    return String(tel || '').replace(/\D+/g, '').slice(0, 10);
+}
+
+export function construirUrlWhatsApp(telefono, mensaje = '') {
+    const limpio = sanitizarTelefono(telefono);
+    if (!limpio) return '';
+    const base = `https://wa.me/52${limpio}`;
+    return mensaje ? `${base}?text=${encodeURIComponent(mensaje)}` : base;
 }
 
 export function iniciarDictadoVoz(textareaEl, btnEl) {
@@ -327,14 +399,39 @@ export function iniciarDictadoVoz(textareaEl, btnEl) {
         btnEl.textContent = textoOriginal;
         btnEl.disabled = false;
     };
-    rec.start();
+    try {
+        rec.start();
+    } catch {
+        btnEl.textContent = textoOriginal;
+        btnEl.disabled = false;
+        mostrarToast('No se pudo iniciar el micrófono.', 'err');
+    }
 }
 
 export function copiarTexto(texto, aviso = 'Copiado') {
     if (!texto) return;
     if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(texto).then(() => mostrarToast(aviso, 'ok')).catch(() => mostrarToast(aviso, 'ok'));
+        navigator.clipboard.writeText(texto)
+            .then(() => mostrarToast(aviso, 'ok'))
+            .catch(() => copiarTextoFallback(texto, aviso));
     } else {
-        mostrarToast(aviso, 'ok');
+        copiarTextoFallback(texto, aviso);
     }
 }
+
+function copiarTextoFallback(texto, aviso) {
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = texto;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        mostrarToast(aviso, 'ok');
+    } catch {
+        mostrarToast('No se pudo copiar automáticamente', 'err');
+    }
+}
+

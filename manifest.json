@@ -1,0 +1,10 @@
+{
+  "name": "DMS Postventa — GAC Motor & GWM",
+  "short_name": "DMS GAC/GWM",
+  "description": "Sistema Postventa GAC Motor y GWM Coatzacoalcos",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f5f3ec",
+  "theme_color": "#181818",
+  "lang": "es-MX"
+}
