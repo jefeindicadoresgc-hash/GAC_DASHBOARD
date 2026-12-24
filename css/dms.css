@@ -1143,3 +1143,48 @@ table.dms-table tbody tr:hover { background: #faf8f3; }
     .chart-wrap { height: 220px; }
 }
 
+/* ================= SELECTOR DE PAQUETES GAC (LADO A LADO) ================= */
+.pkg-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+.pkg-card {
+    border: 1.5px solid var(--borde-suave);
+    background: var(--fondo-pagina);
+    color: var(--texto-principal);
+    border-radius: 12px;
+    padding: 10px 12px;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.pkg-card .pkg-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--texto-secundario);
+}
+.pkg-card .pkg-price {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--texto-principal);
+}
+.pkg-card.activa {
+    border-color: var(--color-ok);
+    background: #e8f5ee;
+    box-shadow: 0 0 0 1px var(--color-ok);
+}
+.pkg-card.activa .pkg-top,
+.pkg-card.activa .pkg-price {
+    color: var(--color-ok);
+}
+
+

@@ -1,6 +1,9 @@
 // js/modules/citas.js — Control de Citas BDC (Lun-Sáb, Móvil-First, Pre-picking, Rescate y Pieza Llegó)
 import { db, collection, addDoc, doc, updateDoc, onSnapshot } from '../core/firebase.js';
-import { catalogoServicios, obtenerPrecioServicio } from '../core/catalogo.js';
+import {
+    catalogoServicios, obtenerPrecioServicio, obtenerPreciosServicio,
+    obtenerKmsModelo, obtenerPaquetesMarca, obtenerPaqueteDefault, nombrePaqueteServicio
+} from '../core/catalogo.js';
 import {
     hoyISO, proximoDiaLaboralISO, horariosParaFecha, diffDiasCalendario, escapeHTML, mxnFormat,
     fmtFechaCorta, fmtFechaLarga, esHoraConfirmacion3PM, badgeMarcaHTML, badgeEstatusHTML,
@@ -33,16 +36,28 @@ const chkRep = document.getElementById('chkRep');
 const chkDiag = document.getElementById('chkDiag');
 const chkGarantia = document.getElementById('chkGarantia');
 const boxKm = document.getElementById('boxKm');
+const boxPaquete = document.getElementById('boxPaquete');
+const pkgGrid = document.getElementById('pkgGrid');
 const boxDiag = document.getElementById('boxDiag');
 const displayPrecio = document.getElementById('precioEstimadoDisplay');
+let paqueteSeleccionado = obtenerPaqueteDefault('GAC') || 'paquete2';
+
+function poblarKmsModelo(marca, modelo) {
+    const prev = selectKm.value;
+    const lista = obtenerKmsModelo(marca, modelo);
+    selectKm.innerHTML = '<option value="">Seleccione kilometraje...</option>';
+    lista.forEach(item => selectKm.appendChild(new Option(item.etiqueta, item.km)));
+    if (prev && lista.some(item => String(item.km) === String(prev))) {
+        selectKm.value = prev;
+    }
+}
 
 function poblarCatalogoMarca(marca) {
     const m = catalogoServicios[marca] ? marca : 'GAC';
     selectModelo.innerHTML = '<option value="">Seleccione modelo...</option>';
     catalogoServicios[m].modelos.forEach(mod => selectModelo.appendChild(new Option(mod, mod)));
-
-    selectKm.innerHTML = '<option value="">Seleccione kilometraje...</option>';
-    catalogoServicios[m].kms.forEach(km => selectKm.appendChild(new Option(`${km.toLocaleString()} KM`, km)));
+    paqueteSeleccionado = obtenerPaqueteDefault(m) || 'paquete2';
+    poblarKmsModelo(m, '');
     evaluarFormulario();
 }
 
@@ -71,6 +86,10 @@ document.querySelectorAll('#citasMarcaSwitch button').forEach(btn => {
 });
 
 selectMarcaCita.addEventListener('change', () => poblarCatalogoMarca(selectMarcaCita.value));
+selectModelo.addEventListener('change', () => {
+    poblarKmsModelo(selectMarcaCita.value, selectModelo.value);
+    evaluarFormulario();
+});
 poblarCatalogoMarca(marcaFiltro === 'GWM' ? 'GWM' : 'GAC');
 aplicarFiltroMarcaUI();
 
@@ -79,6 +98,10 @@ function evaluarFormulario() {
     const isRep = chkRep.checked;
     const isDiag = chkDiag.checked;
     const isGar = chkGarantia.checked;
+    const marca = selectMarcaCita.value;
+    const modelo = selectModelo.value;
+    const km = parseInt(selectKm.value, 10) || 0;
+    const paquetes = obtenerPaquetesMarca(marca);
 
     boxKm.classList.toggle('oculto', !isMant);
     selectKm.required = isMant;
@@ -87,27 +110,56 @@ function evaluarFormulario() {
     boxDiag.classList.toggle('oculto', !pideDesc);
     document.getElementById('descDiagnostico').required = pideDesc;
 
+    const preciosObj = (isMant && modelo && km) ? obtenerPreciosServicio(marca, modelo, km) : null;
+    const mostrarPaquetes = isMant && paquetes.length > 1 && preciosObj && preciosObj.paquete1 != null && preciosObj.paquete2 != null;
+    if (boxPaquete) boxPaquete.classList.toggle('oculto', !mostrarPaquetes);
+
+    if (pkgGrid) {
+        if (mostrarPaquetes) {
+            if (!paquetes.some(pq => pq.id === paqueteSeleccionado)) {
+                paqueteSeleccionado = obtenerPaqueteDefault(marca) || paquetes[paquetes.length - 1].id;
+            }
+            pkgGrid.innerHTML = paquetes.map(pq => {
+                const activo = pq.id === paqueteSeleccionado;
+                const val = Number(preciosObj[pq.id]) || 0;
+                return `<button type="button" class="pkg-card ${activo ? 'activa' : ''}" data-pkg="${pq.id}">
+                    <span class="pkg-top"><span>${escapeHTML(pq.nombre)}</span><span>${activo ? '✓' : ''}</span></span>
+                    <span class="pkg-price">${mxnFormat.format(val)}</span>
+                </button>`;
+            }).join('');
+        } else {
+            pkgGrid.innerHTML = '';
+        }
+    }
+
     let precioBase = 0;
-    if (isMant && selectModelo.value && selectKm.value) {
-        precioBase = obtenerPrecioServicio(selectMarcaCita.value, selectModelo.value, parseInt(selectKm.value, 10));
+    if (isMant && modelo && km) {
+        precioBase = obtenerPrecioServicio(marca, modelo, km, paqueteSeleccionado);
     }
 
     if (!isMant && !pideDesc) {
         displayPrecio.style.display = 'none';
         return;
     }
+    const lblPaq = mostrarPaquetes ? ` (${escapeHTML(nombrePaqueteServicio(marca, paqueteSeleccionado))})` : '';
     displayPrecio.style.display = 'block';
     if (isGar && !isMant) {
         displayPrecio.innerHTML = 'Costo Estimado: <strong>Garantía ($0 sujeto a dictamen)</strong>';
     } else if (precioBase > 0 && pideDesc) {
-        displayPrecio.innerHTML = `Costo Estimado: <strong>${mxnFormat.format(precioBase)} + Revisión</strong>`;
+        displayPrecio.innerHTML = `Costo Estimado${lblPaq}: <strong>${mxnFormat.format(precioBase)} + Revisión</strong>`;
     } else if (precioBase > 0) {
-        displayPrecio.innerHTML = `Costo Estimado: <strong>${mxnFormat.format(precioBase)} MXN</strong>`;
+        displayPrecio.innerHTML = `Costo Estimado${lblPaq}: <strong>${mxnFormat.format(precioBase)} MXN</strong>`;
     } else {
         displayPrecio.innerHTML = 'Costo Estimado: <strong>Por definir en revisión técnica</strong>';
     }
 }
-[chkMant, chkRep, chkDiag, chkGarantia, selectModelo, selectKm].forEach(el => el.addEventListener('change', evaluarFormulario));
+[chkMant, chkRep, chkDiag, chkGarantia, selectKm].forEach(el => el.addEventListener('change', evaluarFormulario));
+pkgGrid?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-pkg]');
+    if (!btn) return;
+    paqueteSeleccionado = btn.dataset.pkg;
+    evaluarFormulario();
+});
 
 document.getElementById('requiereFactura').addEventListener('change', (e) => {
     const si = e.target.value === 'Sí';
@@ -355,12 +407,17 @@ async function ejecutarGuardado(actionId) {
     const datosFacturacion = document.getElementById('datosFacturacion').value.trim();
 
     let precioBase = 0;
+    let paqId = '';
+    let paqNombre = '';
     const etiquetas = [];
     const detalles = [];
     if (chkMant.checked) {
-        precioBase = obtenerPrecioServicio(marca, modelo, km);
+        const tienePaquetes = obtenerPaquetesMarca(marca).length > 1;
+        paqId = tienePaquetes ? (paqueteSeleccionado || obtenerPaqueteDefault(marca)) : '';
+        paqNombre = paqId ? nombrePaqueteServicio(marca, paqId) : '';
+        precioBase = obtenerPrecioServicio(marca, modelo, km, paqId);
         etiquetas.push('🟢');
-        detalles.push(`Mant. ${km.toLocaleString()} km`);
+        detalles.push(paqNombre ? `Mant. ${km.toLocaleString()} km · ${paqNombre}` : `Mant. ${km.toLocaleString()} km`);
     }
     if (chkRep.checked) etiquetas.push('🟡');
     if (chkDiag.checked) etiquetas.push('🔴');
@@ -372,6 +429,8 @@ async function ejecutarGuardado(actionId) {
         marca,
         modelo,
         kmServicio: km,
+        paqueteServicioId: paqId,
+        paqueteServicio: paqNombre,
         nombreCliente: cliente,
         vin,
         placas,
