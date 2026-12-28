@@ -1,5 +1,6 @@
 // js/modules/asesor.js — Recepción, Control de Órdenes, Refacciones/Presupuestos y Ventas Perdidas
 import { db, collection, doc, updateDoc, getDoc, addDoc, deleteDoc, onSnapshot } from '../core/firebase.js';
+import { abrirModalEditarCita } from '../core/editar-cita.js';
 import { catalogoServicios } from '../core/catalogo.js';
 import { generarPDFResultados } from '../core/pdf-service.js';
 import {
@@ -237,16 +238,24 @@ function renderizarRecepcion() {
                 ? `<span class="dms-badge st-noshow">✕ Rech.</span><div style="font-size:0.66rem; color:var(--color-error);">${escapeHTML(c.refaccionesFaltante || '')}</div>`
                 : '<span class="dms-badge st-agendada">⏳ Pend.</span>');
 
+        const btnEdit = dmsRol === 'MAIN'
+            ? `<button type="button" class="btn-pildora btn-sm" data-act="editar" data-id="${c.id}" title="Editar datos de cita">✏️</button>`
+            : '';
         const btns = c.status === 'Agendada'
             ? `<div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
                 <button type="button" class="btn-oscuro btn-sm" data-act="recepcionar" data-id="${c.id}">Recepcionar</button>
+                ${btnEdit}
                 <button type="button" class="btn-pildora btn-sm" style="color:var(--color-error);" data-act="noshow" data-id="${c.id}">No Show</button>
                </div>`
             : (c.status === 'No Show'
                 ? `<div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
                     <button type="button" class="btn-pildora btn-sm" style="color:var(--color-ok); border-color:var(--color-ok);" data-act="revertir_noshow" data-id="${c.id}">↩ Revertir</button>
+                    ${btnEdit}
                    </div>`
-                : `<button type="button" class="btn-pildora btn-sm" data-act="gestionar" data-id="${c.id}">⚙ Gestionar</button>`);
+                : `<div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
+                    <button type="button" class="btn-pildora btn-sm" data-act="gestionar" data-id="${c.id}">⚙ Gestionar</button>
+                    ${btnEdit}
+                   </div>`);
 
         return `<tr style="${c.status === 'No Show' ? 'opacity:0.72;' : ''}">
             <td data-label="Hora / Orden">
@@ -465,7 +474,8 @@ document.addEventListener('click', async (e) => {
     if (btnAct) {
         const cita = todasCitas.find(c => c.id === btnAct.dataset.id);
         if (!cita) return;
-        if (btnAct.dataset.act === 'recepcionar') abrirModalRecepcion(cita);
+        if (btnAct.dataset.act === 'editar' && dmsRol === 'MAIN') abrirModalEditarCita(cita, todasCitas, configPersonal);
+        else if (btnAct.dataset.act === 'recepcionar') abrirModalRecepcion(cita);
         else if (btnAct.dataset.act === 'noshow') marcarNoShow(cita);
         else if (btnAct.dataset.act === 'revertir_noshow') revertirNoShow(cita);
         else if (btnAct.dataset.act === 'gestionar') abrirModalGestionOrden(cita);
@@ -704,6 +714,7 @@ async function abrirModalGestionOrden(cita) {
         ${tel ? `<a class="btn-pildora btn-sm" href="tel:${encodeURIComponent(tel)}">📞 Llamar</a>
         <a class="btn-wa btn-sm" target="_blank" rel="noopener" href="${construirUrlWhatsApp(tel)}">💬 WhatsApp</a>` : ''}
         ${cita.vin ? `<button type="button" class="btn-pildora btn-sm" data-copy-vin="${escapeHTML(cita.vin)}">📋 Copiar VIN</button>` : ''}
+        ${dmsRol === 'MAIN' ? `<button type="button" class="btn-oscuro btn-sm" data-act="editar" data-id="${cita.id}">✏️ Editar Cita</button>` : ''}
         ${dmsRol === 'MAIN' ? `<button type="button" class="btn-pildora btn-sm" style="color:var(--color-error);" data-admin-del="${cita.id}">🗑 Eliminar</button>` : ''}`;
 
     const dias = Math.max(0, diffDiasCalendario(cita.fecha, cita.status === 'Entregado' ? (cita.fechaEntrega || cita.fecha) : hoyISO()));

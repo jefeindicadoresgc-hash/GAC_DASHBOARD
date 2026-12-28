@@ -1,5 +1,6 @@
 // js/modules/citas.js — Control de Citas BDC (Lun-Sáb, Móvil-First, Pre-picking, Rescate y Pieza Llegó)
 import { db, collection, addDoc, doc, updateDoc, onSnapshot } from '../core/firebase.js';
+import { abrirModalEditarCita } from '../core/editar-cita.js';
 import {
     catalogoServicios, obtenerPrecioServicio, obtenerPreciosServicio,
     obtenerKmsModelo, obtenerPaquetesMarca, obtenerPaqueteDefault, nombrePaqueteServicio
@@ -8,7 +9,7 @@ import {
     hoyISO, proximoDiaLaboralISO, horariosParaFecha, diffDiasCalendario, escapeHTML, mxnFormat,
     fmtFechaCorta, fmtFechaLarga, esHoraConfirmacion3PM, badgeMarcaHTML, badgeEstatusHTML,
     badgeConfirmacionHTML, generarSpeechConfirmacion, mostrarToast, inicializarDock,
-    parseISOFecha, sanitizarTelefono, construirUrlWhatsApp
+    suscribirConfigPersonal, parseISOFecha, sanitizarTelefono, construirUrlWhatsApp
 } from '../core/dms-core.js';
 
 const dmsRol = localStorage.getItem('dms_rol');
@@ -16,6 +17,8 @@ if (!['CITAS', 'MAIN'].includes(dmsRol)) window.location.href = '../index.html';
 
 let marcaFiltro = localStorage.getItem('dms_marca') || 'GLOBAL';
 let todasLasCitas = [];
+let configPersonal = { asesores: [], tecnicos: [] };
+suscribirConfigPersonal((cfg) => { configPersonal = cfg; });
 let prepModoDia = 'hoy';
 let fechaAgendaActiva = hoyISO();
 let fechaPrepManual = '';
@@ -650,6 +653,7 @@ function renderizarConfirmacion3PM() {
                     ? `<button type="button" class="btn-ok btn-sm" data-conf-act="confirmar" data-id="${c.id}" style="flex:1;">✅ Cliente Confirmó</button>`
                     : `<button type="button" class="btn-pildora btn-sm" data-conf-act="pendiente" data-id="${c.id}" style="flex:1;">↩ Quitar Confirmación</button>`}
                 <button type="button" class="btn-pildora btn-sm" data-conf-act="reagendar" data-id="${c.id}">📅 Reagendar</button>
+                ${dmsRol === 'MAIN' ? `<button type="button" class="btn-oscuro btn-sm" data-conf-act="editar" data-id="${c.id}">✏️ Editar</button>` : ''}
                 <button type="button" class="btn-pildora btn-sm" style="color:var(--color-error);" data-conf-act="cancelar" data-id="${c.id}">✕ Canceló</button>
             </div>
         </article>`;
@@ -663,7 +667,9 @@ function renderizarConfirmacion3PM() {
             if (!cita) return;
 
             try {
-                if (act === 'wa') {
+                if (act === 'editar' && dmsRol === 'MAIN') {
+                    abrirModalEditarCita(cita, todasLasCitas, configPersonal);
+                } else if (act === 'wa') {
                     if ((cita.confirmacionStatus || 'Pendiente') === 'Pendiente') {
                         await updateDoc(doc(db, 'citas', id), {
                             confirmacionStatus: 'Enviado',
@@ -743,13 +749,21 @@ function renderizarAgendaDerecha() {
                 <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">${badgeMarcaHTML(c.marca)} ${badgeEstatusHTML(c.status)} ${c.status === 'Agendada' ? badgeConfirmacionHTML(c) : ''}</div>
             </div>
             <div style="color:var(--texto-secundario);">${escapeHTML(c.modelo || '')} · ${etq} ${escapeHTML(det)}</div>
-            ${telLimpio ? `<div style="display:flex; gap:6px; margin-top:7px; flex-wrap:wrap;">
-                <a class="btn-pildora btn-sm" href="tel:${encodeURIComponent(telLimpio)}">📞 Llamar</a>
-                <a class="btn-wa btn-sm" target="_blank" rel="noopener" href="${urlWa}">💬 WhatsApp</a>
+            ${(telLimpio || dmsRol === 'MAIN') ? `<div style="display:flex; gap:6px; margin-top:7px; flex-wrap:wrap;">
+                ${telLimpio ? `<a class="btn-pildora btn-sm" href="tel:${encodeURIComponent(telLimpio)}">📞 Llamar</a>
+                <a class="btn-wa btn-sm" target="_blank" rel="noopener" href="${urlWa}">💬 WhatsApp</a>` : ''}
+                ${dmsRol === 'MAIN' ? `<button type="button" class="btn-oscuro btn-sm" data-pc-edit="${c.id}">✏️ Editar</button>` : ''}
             </div>` : ''}
             ${refTag ? `<div style="margin-top:6px;">${refTag} ${c.refaccionesFaltante ? `<span style="color:var(--color-error); font-size:0.7rem;">${escapeHTML(c.refaccionesFaltante)}</span>` : ''}</div>` : ''}
         </div>`;
     }).join('');
+
+    panel.querySelectorAll('[data-pc-edit]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const cita = todasLasCitas.find(x => x.id === btn.dataset.pcEdit);
+            if (cita) abrirModalEditarCita(cita, todasLasCitas, configPersonal);
+        });
+    });
 }
 
 function renderizarPrepickingTabla() {

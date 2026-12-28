@@ -1,5 +1,6 @@
 // js/modules/main.js — Panel Gerencial DMS (KPIs, Gráficas sin parpadeo, Reporte de Órdenes Excel, Área Técnica y Personal)
 import { db, collection, doc, onSnapshot } from '../core/firebase.js';
+import { abrirModalEditarCita } from '../core/editar-cita.js';
 import { parsearExcelOrdenes, guardarReporteOrdenesFirebase } from './ordenes-excel.js';
 import {
     ESTATUS_ABIERTOS_TALLER, SECCIONES_ORDEN, hoyISO, proximoDiaLaboralISO, esHoraConfirmacion3PM,
@@ -899,6 +900,10 @@ function abrirDetalleUnidad(c) {
         wrap.classList.remove('oculto');
     } else {
         wrap.classList.add('oculto');
+    }
+    const btnEd = document.getElementById('btnEditarDU');
+    if (btnEd) {
+        btnEd.onclick = () => abrirModalEditarCita(c, todasCitas, configPersonal);
     }
     abrirModal('modalDetalleUnidad');
 }
