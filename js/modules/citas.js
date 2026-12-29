@@ -692,7 +692,7 @@ function renderizarConfirmacion3PM() {
                     });
                     mostrarToast('Estatus vuelto a pendiente', '');
                 } else if (act === 'reagendar') {
-                    await reagendarRegistro(id, false);
+                    await reagendarRegistro(id, 'reagendar');
                 } else if (act === 'cancelar') {
                     const { value: motivo } = await window.Swal.fire({
                         title: `Cancelar cita · ${cita.nombreCliente}`,
@@ -722,16 +722,30 @@ function renderizarConfirmacion3PM() {
     });
 }
 
+document.getElementById('buscarAgendaPC')?.addEventListener('input', renderizarAgendaDerecha);
+
 function renderizarAgendaDerecha() {
     const panel = document.getElementById('listaCitasPanel');
     const pill = document.getElementById('resumenAgendaPill');
-    const arr = filtrarPorMarca(todasLasCitas)
-        .filter(c => c.fecha === fechaAgendaActiva && c.status !== 'No Show' && c.status !== 'Cancelada')
-        .sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
+    const q = (document.getElementById('buscarAgendaPC')?.value || '').trim().toLowerCase();
 
-    if (pill) pill.textContent = `${arr.length} cita${arr.length === 1 ? '' : 's'} · ${fmtFechaCorta(fechaAgendaActiva)}`;
+    let arr = filtrarPorMarca(todasLasCitas)
+        .filter(c => c.status !== 'No Show' && c.status !== 'Cancelada');
+
+    if (q) {
+        arr = arr
+            .filter(c => `${c.nombreCliente || ''} ${c.telefono || ''} ${c.vin || ''} ${c.placas || ''} ${c.modelo || ''} ${c.fecha || ''}`.toLowerCase().includes(q))
+            .sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || (a.hora || '').localeCompare(b.hora || ''))
+            .slice(0, 50);
+    } else {
+        arr = arr
+            .filter(c => c.fecha === fechaAgendaActiva)
+            .sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
+    }
+
+    if (pill) pill.textContent = `${arr.length} cita${arr.length === 1 ? '' : 's'} · ${q ? 'búsqueda' : fmtFechaCorta(fechaAgendaActiva)}`;
     if (!arr.length) {
-        panel.innerHTML = '<p style="font-size:0.78rem; color:var(--texto-secundario); padding:12px 0;">Sin citas para esta fecha.</p>';
+        panel.innerHTML = `<p style="font-size:0.78rem; color:var(--texto-secundario); padding:12px 0;">${q ? 'Sin coincidencias en agenda.' : 'Sin citas para esta fecha.'}</p>`;
         return;
     }
 
@@ -743,21 +757,27 @@ function renderizarAgendaDerecha() {
             : (c.refaccionesStatus === 'Rechazada' ? '<span class="dms-badge st-noshow">✕ Falta pieza</span>' : '');
         const telLimpio = sanitizarTelefono(c.telefono);
         const urlWa = construirUrlWhatsApp(telLimpio);
+        const puedeReag = c.status === 'Agendada';
+        const prefHora = q ? `${fmtFechaCorta(c.fecha)} · ${escapeHTML(c.hora || 'S/H')}` : escapeHTML(c.hora || 'S/H');
         return `<div class="agenda-card">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px; flex-wrap:wrap;">
-                <strong>${escapeHTML(c.hora || 'S/H')} · ${escapeHTML(c.nombreCliente || '')}</strong>
+                <strong>${prefHora} · ${escapeHTML(c.nombreCliente || '')}</strong>
                 <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">${badgeMarcaHTML(c.marca)} ${badgeEstatusHTML(c.status)} ${c.status === 'Agendada' ? badgeConfirmacionHTML(c) : ''}</div>
             </div>
             <div style="color:var(--texto-secundario);">${escapeHTML(c.modelo || '')} · ${etq} ${escapeHTML(det)}</div>
-            ${(telLimpio || dmsRol === 'MAIN') ? `<div style="display:flex; gap:6px; margin-top:7px; flex-wrap:wrap;">
+            ${(telLimpio || puedeReag || dmsRol === 'MAIN') ? `<div style="display:flex; gap:6px; margin-top:7px; flex-wrap:wrap;">
                 ${telLimpio ? `<a class="btn-pildora btn-sm" href="tel:${encodeURIComponent(telLimpio)}">📞 Llamar</a>
                 <a class="btn-wa btn-sm" target="_blank" rel="noopener" href="${urlWa}">💬 WhatsApp</a>` : ''}
+                ${puedeReag ? `<button type="button" class="btn-pildora btn-sm" data-pc-reag="${c.id}">📅 Reagendar</button>` : ''}
                 ${dmsRol === 'MAIN' ? `<button type="button" class="btn-oscuro btn-sm" data-pc-edit="${c.id}">✏️ Editar</button>` : ''}
             </div>` : ''}
             ${refTag ? `<div style="margin-top:6px;">${refTag} ${c.refaccionesFaltante ? `<span style="color:var(--color-error); font-size:0.7rem;">${escapeHTML(c.refaccionesFaltante)}</span>` : ''}</div>` : ''}
         </div>`;
     }).join('');
 
+    panel.querySelectorAll('[data-pc-reag]').forEach(btn => {
+        btn.addEventListener('click', () => reagendarRegistro(btn.dataset.pcReag, 'reagendar'));
+    });
     panel.querySelectorAll('[data-pc-edit]').forEach(btn => {
         btn.addEventListener('click', () => {
             const cita = todasLasCitas.find(x => x.id === btn.dataset.pcEdit);
@@ -801,9 +821,13 @@ function renderizarPrepickingTabla() {
             <td data-label="VIN / Placas"><strong>${escapeHTML(c.placas || 'S/P')}</strong> <span style="font-size:0.68rem; color:var(--texto-secundario);">…${escapeHTML((c.vin || '').slice(-6))}</span></td>
             <td data-label="Servicio" style="text-align:left;">${(c.etiquetas || []).join('')} ${escapeHTML(c.detalle || '—')}</td>
             <td data-label="Refacciones">${refBadge}</td>
-            <td data-label="Estatus">${badgeEstatusHTML(c.status)}${c.status === 'Agendada' ? `<div style="margin-top:3px;">${badgeConfirmacionHTML(c)}</div>` : ''}</td>
+            <td data-label="Estatus">${badgeEstatusHTML(c.status)}${c.status === 'Agendada' ? `<div style="margin-top:3px;">${badgeConfirmacionHTML(c)}</div><div style="margin-top:5px;"><button type="button" class="btn-pildora btn-sm" data-prep-reag="${c.id}">📅 Reagendar</button></div>` : ''}</td>
         </tr>`;
     }).join('');
+
+    tbody.querySelectorAll('[data-prep-reag]').forEach(btn => {
+        btn.addEventListener('click', () => reagendarRegistro(btn.dataset.prepReag, 'reagendar'));
+    });
 }
 
 function renderizarRescateYPorCitar() {
@@ -854,12 +878,18 @@ function renderizarRescateYPorCitar() {
         </div>`;
         }).join('');
 
-    document.querySelectorAll('.btn-reagendar-ns').forEach(btn => btn.addEventListener('click', () => reagendarRegistro(btn.dataset.id, true)));
-    document.querySelectorAll('.btn-citar-pieza').forEach(btn => btn.addEventListener('click', () => reagendarRegistro(btn.dataset.id, false)));
+    document.querySelectorAll('.btn-reagendar-ns').forEach(btn => btn.addEventListener('click', () => reagendarRegistro(btn.dataset.id, 'rescate')));
+    document.querySelectorAll('.btn-citar-pieza').forEach(btn => btn.addEventListener('click', () => reagendarRegistro(btn.dataset.id, 'pieza')));
 }
 
-async function reagendarRegistro(docId, esRescateNoShow) {
+async function reagendarRegistro(docId, modo = 'reagendar') {
+    const cita = todasLasCitas.find(c => c.id === docId);
+    const esRescateNoShow = modo === 'rescate' || modo === true;
+    const esPieza = modo === 'pieza';
     const prox = proximoDiaLaboralISO();
+    const fechaIni = (cita?.fecha && cita.fecha >= hoyISO()) ? cita.fecha : prox;
+    const tel = sanitizarTelefono(cita?.telefono || '');
+
     const poblarSwalHoras = (fechaStr, selEl) => {
         if (!selEl) return;
         const slots = horariosParaFecha(fechaStr);
@@ -875,20 +905,27 @@ async function reagendarRegistro(docId, esRescateNoShow) {
             const pasada = esHoy && h <= horaActual;
             const marcaOcup = ocupadas.get(h);
             const dis = (pasada || marcaOcup) ? 'disabled' : '';
-            const tag = pasada ? ' — Pasada' : (marcaOcup ? ` — Ocupado (${marcaOcup})` : ' — Disponible');
-            return `<option value="${h}" ${dis}>${h}${tag}</option>`;
+            const esActual = cita && fechaStr === cita.fecha && h === cita.hora;
+            const tag = esActual ? ' — Actual' : (pasada ? ' — Pasada' : (marcaOcup ? ` — Ocupado (${marcaOcup})` : ' — Disponible'));
+            return `<option value="${h}" ${dis} ${esActual ? 'selected' : ''}>${h}${tag}</option>`;
         }).join('');
-        const firstAvail = [...selEl.options].find(o => !o.disabled);
-        if (firstAvail) selEl.value = firstAvail.value;
+        if (!selEl.value || selEl.options[selEl.selectedIndex]?.disabled) {
+            const firstAvail = [...selEl.options].find(o => !o.disabled);
+            if (firstAvail) selEl.value = firstAvail.value;
+        }
     };
 
-    const { value: res } = await window.Swal.fire({
-        title: esRescateNoShow ? 'Reagendar Cliente (Rescate)' : 'Reprogramar Cita',
+    const swalRes = await window.Swal.fire({
+        title: esRescateNoShow ? 'Reagendar Cliente (Rescate)' : (esPieza ? 'Citar Regreso por Pieza' : '📅 Reagendar Cita'),
         html: `
-            <input type="date" id="sw-f" class="swal2-input" value="${prox}" min="${hoyISO()}">
+            ${cita ? `<div style="font-size:0.82rem; color:#5c5950; margin-bottom:8px;"><strong>${escapeHTML(cita.nombreCliente || '')}</strong> · ${escapeHTML(cita.marca || '')} ${escapeHTML(cita.modelo || '')}<br>Actual: <strong>${fmtFechaCorta(cita.fecha)} ${escapeHTML(cita.hora || '')}</strong></div>` : ''}
+            <input type="date" id="sw-f" class="swal2-input" value="${fechaIni}" min="${hoyISO()}">
             <select id="sw-h" class="swal2-input"></select>`,
         showCancelButton: true,
-        confirmButtonText: 'Confirmar Fecha',
+        showDenyButton: Boolean(tel),
+        confirmButtonText: '✓ Confirmar Fecha',
+        denyButtonText: '💬 Guardar + WhatsApp',
+        denyButtonColor: '#25d366',
         cancelButtonText: 'Cancelar',
         didOpen: () => {
             const fEl = document.getElementById('sw-f');
@@ -905,17 +942,59 @@ async function reagendarRegistro(docId, esRescateNoShow) {
             if (!dt || dt.getDay() === 0) return window.Swal.showValidationMessage('Domingos cerrado');
             if (!h || hEl.options[hEl.selectedIndex]?.disabled) return window.Swal.showValidationMessage('Selecciona una hora disponible');
             return { fecha: f, hora: h };
+        },
+        preDeny: () => {
+            const f = document.getElementById('sw-f').value;
+            const hEl = document.getElementById('sw-h');
+            const h = hEl.value;
+            if (!f) return window.Swal.showValidationMessage('Selecciona una fecha');
+            const dt = parseISOFecha(f);
+            if (!dt || dt.getDay() === 0) return window.Swal.showValidationMessage('Domingos cerrado');
+            if (!h || hEl.options[hEl.selectedIndex]?.disabled) return window.Swal.showValidationMessage('Selecciona una hora disponible');
+            return { fecha: f, hora: h };
         }
     });
+    if (!swalRes.isConfirmed && !swalRes.isDenied) return;
+    const res = swalRes.value;
     if (!res) return;
 
-    const payload = esRescateNoShow
-        ? { fecha: res.fecha, hora: res.hora, status: 'Agendada', confirmacionStatus: 'Pendiente', reagendado: true, tuvoNoShow: true, fechaReagendo: res.fecha }
-        : { fecha: res.fecha, hora: res.hora, status: 'Agendada', confirmacionStatus: 'Pendiente', regresoPorPieza: true };
+    const bit = Array.isArray(cita?.bitacora) ? [...cita.bitacora] : [];
+    bit.push({
+        autor: localStorage.getItem('dms_usuario') || 'Citas',
+        fechaHora: new Date().toLocaleString('es-MX'),
+        texto: `Cita reagendada de ${fmtFechaCorta(cita?.fecha)} ${cita?.hora || ''} a ${fmtFechaCorta(res.fecha)} ${res.hora}`
+    });
+    const payload = {
+        fecha: res.fecha,
+        hora: res.hora,
+        status: 'Agendada',
+        confirmacionStatus: 'Pendiente',
+        confirmacionAt: '',
+        confirmacionEnviadaAt: '',
+        reagendado: true,
+        fechaAnterior: cita?.fecha || '',
+        horaAnterior: cita?.hora || '',
+        fechaReagendo: res.fecha,
+        bitacora: bit
+    };
+    if (esRescateNoShow) payload.tuvoNoShow = true;
+    if (esPieza) payload.regresoPorPieza = true;
 
     try {
         await updateDoc(doc(db, 'citas', docId), payload);
-        mostrarToast('✓ Cita reprogramada correctamente', 'ok');
+        mostrarToast(`✓ Cita reagendada al ${fmtFechaCorta(res.fecha)} ${res.hora}`, 'ok');
+        if (swalRes.isDenied && tel && cita) {
+            const marca = cita.marca || 'GAC';
+            const agencia = marca === 'GWM' ? 'GWM Coatzacoalcos' : 'GAC Motor Coatzacoalcos';
+            const msg = `Hola *${cita.nombreCliente || ''}*, confirmamos el cambio de tu cita de servicio en *${agencia}*:\n` +
+                `🚗 *Vehículo:* ${marca} ${cita.modelo || ''}\n` +
+                `🔧 *Servicio:* ${cita.detalle || 'Servicio'}\n` +
+                `📅 *Nueva fecha:* ${fmtFechaLarga(res.fecha)} a las ${res.hora} hrs\n` +
+                `📌 Te recomendamos llegar 10 min antes y traer tu póliza de servicio y tarjeta de circulación.\n¡Te esperamos!`;
+            const url = construirUrlWhatsApp(tel, msg);
+            const win = url ? window.open(url, '_blank', 'noopener') : null;
+            if (url && !win) window.location.href = url;
+        }
     } catch (err) {
         console.error(err);
         window.Swal.fire('Error', 'No se pudo reprogramar la cita en Firebase.', 'error');
